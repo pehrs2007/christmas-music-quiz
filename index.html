@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Christmas music that slaps</title>
+  <style>
+    :root {
+      --ink: #1a1a1a;
+      --muted: #555555;
+      --accent: #7a1c1c;
+      --gold: #8c6d1f;
+      --border: #cccccc;
+      --bg-paper: #ffffff;
+      --bg-subtle: #f8f6f2;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: Georgia, "Times New Roman", serif;
+      color: var(--ink);
+      background-color: #ece9e2;
+      margin: 0;
+      padding: 24px;
+      line-height: 1.45;
+    }
+
+    .page {
+      max-width: 210mm;
+      margin: 0 auto;
+      background: var(--bg-paper);
+      padding: 16mm 18mm;
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.12);
+      border: 1px solid #dcd8cf;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      border-bottom: 2px solid var(--accent);
+      padding-bottom: 14px;
+      margin-bottom: 18px;
+    }
+
+    .header-text {
+      flex: 1;
+    }
+
+    h1 {
+      font-size: 28px;
+      margin: 0 0 6px 0;
+      color: var(--accent);
+      letter-spacing: 0.3px;
+    }
+
+    .subtitle {
+      font-size: 13.5px;
+      color: var(--muted);
+      margin: 0 0 12px 0;
+      font-style: italic;
+    }
+
+    .meta-fields {
+      display: flex;
+      gap: 18px;
+      font-size: 13px;
+    }
+
+    .meta-field {
+      flex: 1;
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      border-bottom: 1px solid var(--ink);
+      padding-bottom: 2px;
+    }
+
+    .meta-field label {
+      white-space: nowrap;
+    }
+
+    .meta-input {
+      border: none;
+      background: transparent;
+      font-family: inherit;
+      font-size: 13px;
+      color: var(--ink);
+      width: 100%;
+      padding: 0 2px;
+      outline: none;
+    }
+
+    .meta-input:focus {
+      background-color: rgba(122, 28, 28, 0.05);
+    }
+
+    .meta-input.score-input {
+      width: 34px;
+      text-align: center;
+    }
+
+    .hero-figure {
+      margin: 0;
+      width: 175px;
+      flex-shrink: 0;
+      text-align: center;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      padding: 6px;
+    }
+
+    .hero-figure img {
+      width: 100%;
+      height: auto;
+      display: block;
+      border: 1px solid #b5b0a6;
+    }
+
+    .hero-figure figcaption {
+      font-size: 10px;
+      color: var(--muted);
+      margin-top: 5px;
+      line-height: 1.25;
+    }
+
+    .quiz-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px 20px;
+    }
+
+    .question-card {
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      padding: 10px 12px;
+      background: #fff;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .q-title {
+      font-weight: bold;
+      font-size: 13px;
+      margin: 0 0 8px 0;
+    }
+
+    .q-num {
+      color: var(--accent);
+      margin-right: 4px;
+    }
+
+    .options {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      font-size: 12.5px;
+    }
+
+    .options li {
+      margin-bottom: 4px;
+    }
+
+    .options li:last-child {
+      margin-bottom: 0;
+    }
+
+    .option-label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      padding: 2px 4px;
+      margin-left: -4px;
+      border-radius: 3px;
+      transition: background-color 0.12s ease;
+      user-select: none;
+    }
+
+    .option-label:hover {
+      background-color: var(--bg-subtle);
+    }
+
+    .option-radio {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 13px;
+      height: 13px;
+      border: 1.3px solid var(--ink);
+      background: #fff;
+      margin: 0;
+      flex-shrink: 0;
+      cursor: pointer;
+      display: inline-grid;
+      place-content: center;
+    }
+
+    .option-radio::before {
+      content: "";
+      width: 7px;
+      height: 7px;
+      background-color: var(--accent);
+      transform: scale(0);
+      transition: transform 0.1s ease-in-out;
+    }
+
+    .option-radio:checked {
+      border-color: var(--accent);
+    }
+
+    .option-radio:checked::before {
+      transform: scale(1);
+    }
+
+    .option-radio:checked + span {
+      font-weight: bold;
+      color: var(--accent);
+    }
+
+    .option-radio:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    @page {
+      size: A4 portrait;
+      margin: 12mm;
+    }
+
+    @media print {
+      body {
+        background: none;
+        padding: 0;
+      }
+
+      .page {
+        box-shadow: none;
+        border: none;
+        padding: 0;
+        max-width: 100%;
+      }
+
+      .option-label:hover {
+        background-color: transparent;
+      }
+
+      .option-radio {
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header>
+      <div class="header-text">
+        <h1>Christmas music that slaps</h1>
+        <p class="subtitle">10 ortodokse spørgsmål om julehits, der rammer hårdere end Sankt Nikolaus ved Koncilet i Nikæa (325 e.Kr.)</p>
+        <div class="meta-fields">
+          <div class="meta-field">
+            <label for="player-name">Navn:</label>
+            <input type="text" id="player-name" class="meta-input" autocomplete="off">
+          </div>
+          <div class="meta-field" style="max-width: 135px;">
+            <label for="player-score">Point:</label>
+            <input type="text" id="player-score" class="meta-input score-input" maxlength="2" autocomplete="off">
+            <span>/ 10</span>
+          </div>
+        </div>
+      </div>
+
+      <figure class="hero-figure">
+        <img
+          src="https://upload.wikimedia.org/wikipedia/commons/f/f9/Saint_Nicholas_of_Myra_slapping_Arius_at_the_Council_of_Nicaea_Greek_Icon.jpg"
+          onerror="this.onerror=null;this.src='https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRpHYL6PFdFvhVqN2j7GBuj2gCpSP_ZDisL58IwpYNSyNnV1SGOzl6OW7E&s=10';"
+          alt="Ikon af Sankt Nikolaus af Myra der giver Arius en lussing ved Første Koncil i Nikæa"
+        >
+        <figcaption>Sankt Nikolaus slapper Arius ved Koncilet i Nikæa (325 e.Kr.)</figcaption>
+      </figure>
+    </header>
+
+    <section class="quiz-grid">
+      <article class="question-card">
+        <p class="q-title"><span class="q-num">1.</span> Hvilken højtid handlede Wham!s verdenshit &lsquo;Last Christmas&rsquo; oprindeligt om, før George Michael skrev teksten om?</p>
+        <ul class="options">
+          <li><label class="option-label"><input type="radio" name="q1" value="A" class="option-radio"><span>A) Påske</span></label></li>
+          <li><label class="option-label"><input type="radio" name="q1" value="B" class="option-radio"><span>B) Pinse</span></label></li>
+          <li><label class="option-label"><input type="radio" name="q1" value="C" class="option-radio"><span>C) Allehelgensaften</span></label></li>
+        </ul>
+      </article>
+
+      <article class="question-card">
+        <p class="q-title"><span class="q-num">2.</span> Hvem skrev og producerede Mariah Carey juleklassikeren &lsquo;All I Want for Christmas Is You&rsquo; sammen med i 1994?</p>
+        <ul class="options">
+          <li><label class="option-label"><input type="radio" name="q2" value="A" class="option-radio"><span>A) Max Martin</span></label></li>
+          <li><label class="option-label"><input type="radio" name="q2" value="B" class="option-radio"><span>B) Walter Afanasieff</span></label></li>
+          <li><label class="option-label"><input type="radio" name="q2" value="C" class="option-radio"><span>C) Tommy Mottola</span></label></li>
+        </ul>
+      </article>
+
+      <article class="question-card">
+        <p class="q-title"><span class="q-num">3.</span> Hvilken musiker skrev velgørenhedssangen &lsquo;Do They Know It's Christmas?&rsquo; sammen med Bob Geldof i 1984?</p>
+        <ul class="options">
+          <li><label class="option-label"><input type="radio" name="q3" value="A" class="option-radio"><span>A) Bono</span></label></li>
+          <li><label class="option-label"><input type="radio" name="q3" value="B" class="option-radio"><span>B) Sting</span></label></li>
+          <li><label class="option-label"><input type="radio" name="q3" value="C" class="option-radio"><span>C) Midge Ure</span></label></li>
+        </ul>
+      </article>
+
+      <article class="question-card">
+        <p class="q-title"><span class="q-num">4.</span> Hvilken amerikansk juleklassiker danner det melodiske grundlag for Shu-bi-duas &lsquo;Rap Jul&rsquo; fra 1973?</p>
+        <ul class="options">
+          <li><label class="option-label"><input type="radio" name="q4" value="A" class="option-radio"><span>A) Silent Night</span></label></li>
+          <li><label class="option-label"><input type="radio" name="q4" value="B" class="option-radio"><span>B) White Christmas</span></label></li>
+          <li><label class="option-label"><input type="radio" name="q4" value="C" class="option-radio"><span>C) Jingle Bells</span></label></li>
+        </ul>
+      </article>
+
+      <article class="question-card">
+        <p class="q-title"><span class="q-num">5.</span> I hvilket årstal udkom den danske hiphop-juleklassiker &lsquo;Jul det' cool&rsquo; med MC Einar?</p>
+        <ul class="options">
+          <li><label class="option-label"><input type="radio" name="q5" value="A" class="option-radio"><span>A) 1985</span></label></li>
+          <li><label class="option-label"><input type="radio" name="q5" value="B" class="option-radio"><span>B) 1988</span></label></li>
+          <li><label class="option-label"><input type="radio" name="q5" value="C" class="option-radio"><span>C) 1991</span></label></li>
+        </ul>
+      </article>
+
+      <article class="question-card">
+        <p class="q-title"><span class="q-num">6.</span> Hvilken sangerinde synger duet med Shane MacGowan på The Pogues' &lsquo;Fairytale of New York&rsquo;?</p>
+        <ul class="options">
+          <li><label class="option-label"><input type="radio" name="q6" value="A" class="option-radio"><span>A) Kirsty MacColl</span></label></li>
+          <li><label class="option-label"><input type="radio" name="q6" value="B" class="option-radio"><span>B) Sinéad O'Connor</span></label></li>
+          <li><label class="option-label"><input type="radio" name="q6" value="C" class="option-radio"><span>C) Dolores O'Riordan</span></label></li>
+        </ul>
+      </article>
+
+      <article class="question-card">
+        <p class="q-title"><span class="q-num">7.</span> I hvilket år udgav José Feliciano det tosprogede julehit &lsquo;Feliz Navidad&rsquo;?</p>
+        <ul class="options">
+          <li><label class="option-label"><input type="radio" name="q7" value="A" class="option-radio"><span>A) 1966</span></label></li>
+          <li><label class="option-label"><input type="radio" name="q7" value="B" class="option-radio"><span>B) 1970</span></label></li>
+          <li><label class="option-label"><input type="radio" name="q7" value="C" class="option-radio"><span>C) 1974</span></label></li>
+        </ul>
+      </article>
+
+      <article class="question-card">
+        <p class="q-title"><span class="q-num">8.</span> Hvilken situation inspirerede Chris Rea til at skrive teksten til &lsquo;Driving Home for Christmas&rsquo;?</p>
+        <ul class="options">
+          <li><label class="option-label"><input type="radio" name="q8" value="A" class="option-radio"><span>A) En forsinket togrejse fra London</span></label></li>
+          <li><label class="option-label"><input type="radio" name="q8" value="B" class="option-radio"><span>B) En nattetur gennem Alperne</span></label></li>
+          <li><label class="option-label"><input type="radio" name="q8" value="C" class="option-radio"><span>C) En lang bilkø i snevejr</span></label></li>
+        </ul>
+      </article>
+
+      <article class="question-card">
+        <p class="q-title"><span class="q-num">9.</span> Hvor gammel var Brenda Lee, da hun indspillede &lsquo;Rockin' Around the Christmas Tree&rsquo; i 1958?</p>
+        <ul class="options">
+          <li><label class="option-label"><input type="radio" name="q9" value="A" class="option-radio"><span>A) 13 år</span></label></li>
+          <li><label class="option-label"><input type="radio" name="q9" value="B" class="option-radio"><span>B) 16 år</span></label></li>
+          <li><label class="option-label"><input type="radio" name="q9" value="C" class="option-radio"><span>C) 19 år</span></label></li>
+        </ul>
+      </article>
+
+      <article class="question-card">
+        <p class="q-title"><span class="q-num">10.</span> Hvilken tv-julekalender blev Burhan G og Frida Brygmanns hit &lsquo;Tinka&rsquo; skrevet til i 2017?</p>
+        <ul class="options">
+          <li><label class="option-label"><input type="radio" name="q10" value="A" class="option-radio"><span>A) Juleønsket</span></label></li>
+          <li><label class="option-label"><input type="radio" name="q10" value="B" class="option-radio"><span>B) Tinkas Juleeventyr</span></label></li>
+          <li><label class="option-label"><input type="radio" name="q10" value="C" class="option-radio"><span>C) Tidsrejsen</span></label></li>
+        </ul>
+      </article>
+    </section>
+  </main>
+</body>
+</html>
