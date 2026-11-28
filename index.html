@@ -446,6 +446,48 @@
       font-weight: bold;
     }
 
+    .answer-tile.host-selected {
+      background: #fbf7eb;
+      border-color: var(--gold);
+      border-left-color: var(--gold);
+      font-weight: bold;
+    }
+
+    .host-play-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 10px 14px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      margin-bottom: 14px;
+      font-size: 14px;
+    }
+
+    .host-play-row label {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      cursor: pointer;
+      font-weight: bold;
+    }
+
+    .host-name-input {
+      padding: 6px 10px;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      font-family: inherit;
+      font-size: 14px;
+      color: var(--ink);
+      width: 190px;
+    }
+
+    .host-name-input:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
     .opt-letter {
       width: 30px;
       height: 30px;
@@ -763,6 +805,14 @@
           </div>
         </div>
 
+        <div class="host-play-row">
+          <label>
+            <input type="checkbox" id="chk-host-plays" checked>
+            Spil selv med som vært
+          </label>
+          <input type="text" id="input-host-name" class="host-name-input" maxlength="20" value="Vært" placeholder="Dit navn">
+        </div>
+
         <div class="players-header">
           <strong style="font-size: 15px;">Tilsluttede spillere</strong>
           <label style="font-size: 13.5px; color: var(--muted);">
@@ -1036,7 +1086,39 @@
     let hostTimerInterval = null;
     let lastTickSec = -1;
 
+    const HOST_PLAYER_ID = "__host__";
     const players = new Map();
+
+    function syncHostPlayer() {
+      const plays = $("chk-host-plays").checked;
+      const nameInput = $("input-host-name");
+      nameInput.disabled = !plays;
+      if (plays) {
+        const cleanName = (nameInput.value || "Vært").trim().slice(0, 20) || "Vært";
+        const existing = players.get(HOST_PLAYER_ID);
+        if (existing) {
+          existing.name = cleanName;
+        } else {
+          players.set(HOST_PLAYER_ID, {
+            id: HOST_PLAYER_ID,
+            name: cleanName,
+            conn: null,
+            isHost: true,
+            score: 0,
+            streak: 0,
+            correctCount: 0,
+            lastDelta: 0,
+            currentAnswer: null
+          });
+        }
+      } else {
+        players.delete(HOST_PLAYER_ID);
+      }
+      renderHostPlayers();
+    }
+
+    $("chk-host-plays").addEventListener("change", syncHostPlayer);
+    $("input-host-name").addEventListener("input", syncHostPlayer);
 
     function showHostSub(id) {
       ["host-lobby", "host-question", "host-leaderboard", "host-podium"].forEach((v) => {
@@ -1060,7 +1142,7 @@
       $("host-top-pin").textContent = "....";
       $("host-join-url").textContent = "Opretter rum...";
       $("btn-host-start").disabled = true;
-      renderHostPlayers();
+      syncHostPlayer();
 
       createHostPeer();
     }
@@ -1224,20 +1306,46 @@
         p.lastDelta = 0;
       });
 
+      const hostPlays = players.has(HOST_PLAYER_ID);
       $("host-q-num").textContent = currentQIndex + 1;
       $("host-q-text").textContent = `${currentQIndex + 1}. ${q.q}`;
-      $("host-q-status").textContent = "Spillerne svarer på deres mobiler...";
+      $("host-q-status").textContent = hostPlays
+        ? "Klik på dit svar ovenfor — øvrige spillere svarer på deres mobiler."
+        : "Spillerne svarer på deres mobiler...";
       $("btn-host-reveal").classList.remove("hidden");
       $("btn-host-leaderboard").classList.add("hidden");
 
       const answersEl = $("host-answers");
       answersEl.innerHTML = q.options.map((opt, idx) => `
-        <div class="answer-tile" id="host-opt-${idx}">
+        <button class="answer-tile ${hostPlays ? "clickable" : ""}" id="host-opt-${idx}" type="button" data-idx="${idx}" ${hostPlays ? "" : "disabled"}>
           <span class="opt-letter">${LETTERS[idx]}</span>
           <span>${escapeHtml(opt)}</span>
           <span class="opt-count hidden" id="host-opt-count-${idx}">0</span>
-        </div>
+        </button>
       `).join("");
+
+      if (hostPlays) {
+        answersEl.querySelectorAll("button").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            if (hostState !== "question") return;
+            const hostPlayer = players.get(HOST_PLAYER_ID);
+            if (!hostPlayer || hostPlayer.currentAnswer !== null) return;
+            const choice = Number(btn.dataset.idx);
+            const elapsed = Date.now() - questionStartTime;
+            const remaining = Math.max(0, questionDurationMs - elapsed);
+            hostPlayer.currentAnswer = { choice, remaining };
+            btn.classList.add("host-selected");
+            answersEl.querySelectorAll("button").forEach((b) => {
+              b.disabled = true;
+              b.classList.remove("clickable");
+            });
+            $("host-q-status").textContent = `Dit svar er låst inde (${LETTERS[choice]}). Venter på øvrige spillere...`;
+            playTone(520, 0.06, "sine", 0.06);
+            updateHostAnsweredCount();
+            checkAllAnswered();
+          });
+        });
+      }
 
       updateHostAnsweredCount();
 
@@ -1330,6 +1438,8 @@
       q.options.forEach((_, idx) => {
         const tile = $(`host-opt-${idx}`);
         const countEl = $(`host-opt-count-${idx}`);
+        tile.disabled = true;
+        tile.classList.remove("clickable", "host-selected");
         countEl.textContent = counts[idx];
         countEl.classList.remove("hidden");
         if (idx === q.correct) {
@@ -1339,7 +1449,18 @@
         }
       });
 
-      $("host-q-status").textContent = `Rigtigt svar: ${LETTERS[q.correct]}) ${q.options[q.correct]}`;
+      const hostPlayer = players.get(HOST_PLAYER_ID);
+      let statusText = `Rigtigt svar: ${LETTERS[q.correct]}) ${q.options[q.correct]}`;
+      if (hostPlayer) {
+        if (hostPlayer.currentAnswer === null) {
+          statusText += " · Du nåede ikke at svare (+0 pt)";
+        } else if (hostPlayer.currentAnswer.choice === q.correct) {
+          statusText += ` · Rigtigt (+${hostPlayer.lastDelta} pt)`;
+        } else {
+          statusText += " · Forkert — Sankt Nikolaus slapper dig (+0 pt)";
+        }
+      }
+      $("host-q-status").textContent = statusText;
       $("btn-host-reveal").classList.add("hidden");
       const lbBtn = $("btn-host-leaderboard");
       lbBtn.textContent = currentQIndex === QUESTIONS.length - 1 ? "Vis podie" : "Vis stilling";
