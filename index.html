@@ -556,6 +556,11 @@
       border-left: 4px solid var(--gold);
     }
 
+    .lb-row.is-me {
+      border-color: var(--accent);
+      border-left: 4px solid var(--accent);
+    }
+
     .lb-rank {
       font-weight: bold;
       width: 28px;
@@ -818,9 +823,10 @@
           <label style="font-size: 13.5px; color: var(--muted);">
             Tid pr. spørgsmål:
             <select id="select-duration" class="timer-select">
-              <option value="15">15 sek.</option>
-              <option value="20" selected>20 sek.</option>
+              <option value="20">20 sek.</option>
               <option value="30">30 sek.</option>
+              <option value="45" selected>45 sek.</option>
+              <option value="60">60 sek.</option>
             </select>
           </label>
         </div>
@@ -839,7 +845,7 @@
       <div id="host-question" class="hidden">
         <div class="top-bar" style="margin-bottom: 10px; border-bottom: none; padding-bottom: 0;">
           <span class="pill">Spørgsmål <span id="host-q-num">1</span> / 10</span>
-          <span id="host-timer" class="timer-badge">20</span>
+          <span id="host-timer" class="timer-badge">45</span>
           <span class="pill">Svar: <span id="host-answered-count">0</span> / <span id="host-total-players">0</span></span>
         </div>
 
@@ -903,7 +909,7 @@
       <div id="player-question" class="hidden">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
           <span class="pill">Spørgsmål <span id="player-q-num">1</span> / 10</span>
-          <span id="player-timer" class="timer-badge" style="font-size: 19px;">20</span>
+          <span id="player-timer" class="timer-badge" style="font-size: 19px;">45</span>
         </div>
         <div class="timer-bar-wrap">
           <div id="player-timer-bar" class="timer-bar-fill"></div>
@@ -931,13 +937,25 @@
         <p id="player-rank-text" style="font-weight: bold; font-size: 15px; margin: 0;"></p>
       </div>
 
+      <!-- Player: Leaderboard -->
+      <div id="player-leaderboard" class="hidden">
+        <h2 style="text-align: center;">Stilling</h2>
+        <p id="player-lb-sub" style="text-align: center; color: var(--muted); margin: 0 0 12px; font-size: 13.5px; font-style: italic;"></p>
+        <ul id="player-lb-list" class="lb-list" style="text-align: left;"></ul>
+        <p style="font-size: 13px; color: var(--muted); font-style: italic;">Venter på næste spørgsmål...</p>
+      </div>
+
       <!-- Player: Final -->
       <div id="player-final" class="hidden">
-        <div class="feedback-box waiting">
-          <div id="player-final-rank" class="feedback-title"></div>
+        <h2 style="text-align: center; font-size: 26px;">Podiet</h2>
+        <p class="subtitle" style="text-align: center; margin-bottom: 10px;">Sankt Nikolaus nikker anerkendende fra Koncilet i Nikæa.</p>
+        <div class="feedback-box waiting" style="padding: 14px 16px;">
+          <div id="player-final-rank" class="feedback-title" style="font-size: 20px;"></div>
           <div id="player-final-score" class="feedback-points" style="color: var(--accent);"></div>
           <p id="player-final-accuracy" class="feedback-sub"></p>
         </div>
+        <div id="player-podium-stage" class="podium"></div>
+        <ul id="player-final-list" class="lb-list" style="text-align: left;"></ul>
         <p style="font-size: 13px; color: var(--muted); font-style: italic;">Venter på om værten starter en ny runde...</p>
       </div>
     </section>
@@ -1084,7 +1102,7 @@
     let hostPin = "";
     let hostState = "lobby"; // lobby | question | reveal | leaderboard | podium
     let currentQIndex = 0;
-    let questionDurationMs = 20000;
+    let questionDurationMs = 45000;
     let questionStartTime = 0;
     let hostTimerInterval = null;
     let lastTickSec = -1;
@@ -1550,6 +1568,19 @@
           </li>
         `).join("");
       }
+
+      broadcast({
+        type: "leaderboard",
+        qIndex: currentQIndex,
+        total: QUESTIONS.length,
+        standings: sorted.map((p) => ({
+          id: p.id,
+          name: p.name,
+          score: p.score,
+          streak: p.streak,
+          lastDelta: p.lastDelta
+        }))
+      });
     }
 
     $("btn-host-next").addEventListener("click", () => {
@@ -1593,6 +1624,13 @@
         </li>
       `).join("");
 
+      const standings = sorted.map((p) => ({
+        id: p.id,
+        name: p.name,
+        score: p.score,
+        correctCount: p.correctCount
+      }));
+
       sorted.forEach((p, idx) => {
         if (!p.isHost) {
           sendToPlayer(p.id, {
@@ -1601,7 +1639,8 @@
             totalPlayers: sorted.length,
             totalScore: p.score,
             correctCount: p.correctCount,
-            totalQuestions: QUESTIONS.length
+            totalQuestions: QUESTIONS.length,
+            standings
           });
         }
       });
@@ -1637,7 +1676,7 @@
     let playerCurrentQIndex = -1;
 
     function showPlayerSub(id) {
-      ["player-lobby", "player-question", "player-locked", "player-result", "player-final"].forEach((v) => {
+      ["player-lobby", "player-question", "player-locked", "player-result", "player-leaderboard", "player-final"].forEach((v) => {
         $(v).classList.toggle("hidden", v !== id);
       });
     }
@@ -1792,7 +1831,7 @@
         });
 
         const start = Date.now();
-        const dur = msg.durationMs || 20000;
+        const dur = msg.durationMs || 45000;
         $("player-timer").textContent = Math.ceil(dur / 1000);
         $("player-timer-bar").style.width = "100%";
 
@@ -1833,6 +1872,21 @@
         }
 
         $("player-rank-text").textContent = `Placering: nr. ${msg.rank} af ${msg.totalPlayers} · ${msg.totalScore.toLocaleString("da-DK")} point`;
+      } else if (msg.type === "leaderboard") {
+        clearInterval(playerTimerInterval);
+        showPlayerSub("player-leaderboard");
+        $("player-lb-sub").textContent = `Efter spørgsmål ${msg.qIndex + 1} af ${msg.total}`;
+        const list = $("player-lb-list");
+        const rows = Array.isArray(msg.standings) ? msg.standings : [];
+        list.innerHTML = rows.map((p, i) => `
+          <li class="lb-row ${i === 0 ? "rank-1" : ""} ${p.id === playerId ? "is-me" : ""}">
+            <span class="lb-rank">${i + 1}.</span>
+            <span class="lb-name">${escapeHtml(p.name)}${p.id === playerId ? " (dig)" : ""}</span>
+            ${p.streak >= 2 ? `<span class="lb-streak">${p.streak} i træk</span>` : ""}
+            ${p.lastDelta > 0 ? `<span class="lb-delta">+${p.lastDelta}</span>` : ""}
+            <span class="lb-score">${p.score.toLocaleString("da-DK")} pt</span>
+          </li>
+        `).join("");
       } else if (msg.type === "final") {
         clearInterval(playerTimerInterval);
         $("player-score-pill").textContent = msg.totalScore.toLocaleString("da-DK");
@@ -1841,6 +1895,34 @@
         $("player-final-rank").textContent = `${msg.rank}. plads af ${msg.totalPlayers}`;
         $("player-final-score").textContent = `${msg.totalScore.toLocaleString("da-DK")} point`;
         $("player-final-accuracy").textContent = `${msg.correctCount} ud af ${msg.totalQuestions} rigtige svar`;
+
+        const rows = Array.isArray(msg.standings) ? msg.standings : [];
+        const slots = [
+          { idx: 1, cls: "podium-2", label: "2." },
+          { idx: 0, cls: "podium-1", label: "1." },
+          { idx: 2, cls: "podium-3", label: "3." }
+        ];
+        $("player-podium-stage").innerHTML = slots
+          .filter((s) => rows[s.idx])
+          .map((s) => {
+            const p = rows[s.idx];
+            return `
+              <div class="podium-col ${s.cls}">
+                <div class="podium-name">${escapeHtml(p.name)}</div>
+                <div class="podium-pts">${p.score.toLocaleString("da-DK")} pt (${p.correctCount}/${msg.totalQuestions})</div>
+                <div class="podium-bar">${s.label}</div>
+              </div>
+            `;
+          }).join("");
+
+        $("player-final-list").innerHTML = rows.map((p, i) => `
+          <li class="lb-row ${i === 0 ? "rank-1" : ""} ${p.id === playerId ? "is-me" : ""}">
+            <span class="lb-rank">${i + 1}.</span>
+            <span class="lb-name">${escapeHtml(p.name)}${p.id === playerId ? " (dig)" : ""}</span>
+            <span style="font-size: 13px; color: var(--muted);">${p.correctCount}/${msg.totalQuestions} rigtige</span>
+            <span class="lb-score">${p.score.toLocaleString("da-DK")} pt</span>
+          </li>
+        `).join("");
       }
     }
   </script>
