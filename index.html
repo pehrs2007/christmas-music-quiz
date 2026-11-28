@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Christmas music that slaps</title>
-  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
   <style>
     :root {
       --ink: #1a1a1a;
@@ -1077,7 +1077,10 @@
     }
 
     // ==================== HOST LOGIC ====================
-    let hostPeer = null;
+    const BROKER_URL = "wss://broker.emqx.io:8084/mqtt";
+    const TOPIC_PREFIX = "xmas-slaps-2026/";
+
+    let hostClient = null;
     let hostPin = "";
     let hostState = "lobby"; // lobby | question | reveal | leaderboard | podium
     let currentQIndex = 0;
@@ -1102,7 +1105,6 @@
           players.set(HOST_PLAYER_ID, {
             id: HOST_PLAYER_ID,
             name: cleanName,
-            conn: null,
             isHost: true,
             score: 0,
             streak: 0,
@@ -1131,8 +1133,9 @@
     }
 
     function startHost() {
-      if (hostPeer) {
-        try { hostPeer.destroy(); } catch (_) {}
+      if (hostClient) {
+        try { hostClient.end(true); } catch (_) {}
+        hostClient = null;
       }
       players.clear();
       hostState = "lobby";
@@ -1144,44 +1147,44 @@
       $("btn-host-start").disabled = true;
       syncHostPlayer();
 
-      createHostPeer();
+      connectHostBroker();
     }
 
-    function createHostPeer() {
+    function connectHostBroker() {
       hostPin = generatePin();
-      const peerId = ROOM_PREFIX + hostPin;
-      hostPeer = new Peer(peerId, { debug: 1 });
-
-      hostPeer.on("open", () => {
-        $("host-pin-display").textContent = hostPin;
-        $("host-top-pin").textContent = hostPin;
-        const baseUrl = window.location.origin + window.location.pathname;
-        const joinLink = `${baseUrl}?pin=${hostPin}`;
-        $("host-join-url").textContent = joinLink;
-        $("host-qr-img").src = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(joinLink)}`;
-        $("btn-host-start").disabled = false;
+      const clientId = "xmas_host_" + hostPin + "_" + Math.random().toString(16).slice(2, 8);
+      hostClient = mqtt.connect(BROKER_URL, {
+        clientId,
+        clean: true,
+        connectTimeout: 8000,
+        reconnectPeriod: 2000
       });
 
-      hostPeer.on("connection", (conn) => {
-        conn.on("data", (msg) => handleHostMessage(conn, msg));
-        conn.on("close", () => {
-          if (players.has(conn.peer)) {
-            players.delete(conn.peer);
-            renderHostPlayers();
-            if (hostState === "question") {
-              updateHostAnsweredCount();
-              checkAllAnswered();
-            }
+      hostClient.on("connect", () => {
+        hostClient.subscribe(`${TOPIC_PREFIX}${hostPin}/to-host`, { qos: 0 }, (err) => {
+          if (err) {
+            $("host-join-url").textContent = "Kunne ikke oprette rum. Prøv igen.";
+            return;
           }
+          $("host-pin-display").textContent = hostPin;
+          $("host-top-pin").textContent = hostPin;
+          const baseUrl = window.location.origin + window.location.pathname;
+          const joinLink = `${baseUrl}?pin=${hostPin}`;
+          $("host-join-url").textContent = joinLink;
+          $("host-qr-img").src = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(joinLink)}`;
+          $("btn-host-start").disabled = false;
         });
       });
 
-      hostPeer.on("error", (err) => {
-        if (err.type === "unavailable-id") {
-          createHostPeer();
-        } else {
-          $("host-join-url").textContent = "Forbindelsesfejl: " + err.type;
-        }
+      hostClient.on("message", (_topic, payload) => {
+        try {
+          const msg = JSON.parse(payload.toString());
+          handleHostMessage(msg);
+        } catch (_) {}
+      });
+
+      hostClient.on("error", () => {
+        $("host-join-url").textContent = "Forbindelsesfejl til server. Genopretter...";
       });
     }
 
@@ -1198,43 +1201,61 @@
 
     $("btn-host-leave").addEventListener("click", () => {
       clearInterval(hostTimerInterval);
-      if (hostPeer) {
+      if (hostClient) {
         broadcast({ type: "host_closed" });
-        try { hostPeer.destroy(); } catch (_) {}
-        hostPeer = null;
+        try { hostClient.end(); } catch (_) {}
+        hostClient = null;
       }
       players.clear();
       showSection("view-landing");
     });
 
+    window.addEventListener("beforeunload", () => {
+      if (hostClient && hostClient.connected) {
+        broadcast({ type: "host_closed" });
+      }
+      if (playerClient && playerClient.connected && playerPin && playerId) {
+        publishPlayer({ type: "leave", playerId });
+      }
+    });
+
     function broadcast(payload) {
-      players.forEach((p) => {
-        if (p.conn && p.conn.open) {
-          try { p.conn.send(payload); } catch (_) {}
-        }
-      });
+      if (hostClient && hostClient.connected && hostPin) {
+        hostClient.publish(`${TOPIC_PREFIX}${hostPin}/from-host`, JSON.stringify(payload));
+      }
     }
 
-    function handleHostMessage(conn, msg) {
-      if (!msg || typeof msg !== "object") return;
+    function sendToPlayer(targetPlayerId, payload) {
+      if (hostClient && hostClient.connected && hostPin && targetPlayerId && targetPlayerId !== HOST_PLAYER_ID) {
+        hostClient.publish(`${TOPIC_PREFIX}${hostPin}/to-player/${targetPlayerId}`, JSON.stringify(payload));
+      }
+    }
+
+    function handleHostMessage(msg) {
+      if (!msg || typeof msg !== "object" || !msg.playerId) return;
+      const pid = String(msg.playerId);
 
       if (msg.type === "join") {
         const cleanName = (msg.name || "Spiller").trim().slice(0, 20) || "Spiller";
-        const playerObj = {
-          id: conn.peer,
-          name: cleanName,
-          conn,
-          score: 0,
-          streak: 0,
-          correctCount: 0,
-          lastDelta: 0,
-          currentAnswer: null
-        };
-        players.set(conn.peer, playerObj);
+        const existing = players.get(pid);
+        if (existing) {
+          existing.name = cleanName;
+        } else {
+          players.set(pid, {
+            id: pid,
+            name: cleanName,
+            isHost: false,
+            score: 0,
+            streak: 0,
+            correctCount: 0,
+            lastDelta: 0,
+            currentAnswer: null
+          });
+        }
         renderHostPlayers();
         playTone(660, 0.1, "sine", 0.08);
 
-        conn.send({
+        sendToPlayer(pid, {
           type: "joined",
           name: cleanName,
           state: hostState
@@ -1245,7 +1266,7 @@
           const remaining = Math.max(0, questionDurationMs - elapsed);
           if (remaining > 500) {
             const q = QUESTIONS[currentQIndex];
-            conn.send({
+            sendToPlayer(pid, {
               type: "question",
               index: currentQIndex,
               total: QUESTIONS.length,
@@ -1256,8 +1277,18 @@
           }
           updateHostAnsweredCount();
         }
+      } else if (msg.type === "leave") {
+        if (players.has(pid) && pid !== HOST_PLAYER_ID) {
+          players.delete(pid);
+          renderHostPlayers();
+          if (hostState === "question") {
+            updateHostAnsweredCount();
+            checkAllAnswered();
+          }
+        }
       } else if (msg.type === "answer" && hostState === "question") {
-        const p = players.get(conn.peer);
+        if (typeof msg.index === "number" && msg.index !== currentQIndex) return;
+        const p = players.get(pid);
         if (!p || p.currentAnswer !== null) return;
         const choice = Number(msg.choice);
         if (choice < 0 || choice > 2) return;
@@ -1469,10 +1500,10 @@
       playTone(784, 0.18, "triangle", 0.12);
 
       sorted.forEach((p, rankIdx) => {
-        if (p.conn && p.conn.open) {
+        if (!p.isHost) {
           const answered = p.currentAnswer !== null;
           const isCorrect = answered && p.currentAnswer.choice === q.correct;
-          p.conn.send({
+          sendToPlayer(p.id, {
             type: "result",
             correct: isCorrect,
             timedOut: !answered,
@@ -1563,8 +1594,8 @@
       `).join("");
 
       sorted.forEach((p, idx) => {
-        if (p.conn && p.conn.open) {
-          p.conn.send({
+        if (!p.isHost) {
+          sendToPlayer(p.id, {
             type: "final",
             rank: idx + 1,
             totalPlayers: sorted.length,
@@ -1596,16 +1627,25 @@
     });
 
     // ==================== PLAYER LOGIC ====================
-    let playerPeer = null;
-    let hostConn = null;
+    let playerClient = null;
+    let playerId = "";
+    let playerPin = "";
     let playerName = "";
+    let playerJoined = false;
     let playerTimerInterval = null;
     let playerLocked = false;
+    let playerCurrentQIndex = -1;
 
     function showPlayerSub(id) {
       ["player-lobby", "player-question", "player-locked", "player-result", "player-final"].forEach((v) => {
         $(v).classList.toggle("hidden", v !== id);
       });
+    }
+
+    function publishPlayer(payload) {
+      if (playerClient && playerClient.connected && playerPin) {
+        playerClient.publish(`${TOPIC_PREFIX}${playerPin}/to-host`, JSON.stringify(payload));
+      }
     }
 
     $("join-form").addEventListener("submit", (e) => {
@@ -1625,58 +1665,79 @@
         return;
       }
 
+      playerPin = pin;
       playerName = name;
+      playerId = "p_" + Math.random().toString(36).slice(2, 10);
+      playerJoined = false;
       status.textContent = "Forbinder til rum " + pin + "...";
       status.className = "status-msg";
       $("btn-join-submit").disabled = true;
 
-      if (playerPeer) {
-        try { playerPeer.destroy(); } catch (_) {}
+      if (playerClient) {
+        try { playerClient.end(true); } catch (_) {}
+        playerClient = null;
       }
 
-      playerPeer = new Peer(undefined, { debug: 1 });
+      playerClient = mqtt.connect(BROKER_URL, {
+        clientId: "xmas_" + playerId,
+        clean: true,
+        connectTimeout: 8000,
+        reconnectPeriod: 2000
+      });
 
+      let retryTimer = null;
       const connectTimeout = setTimeout(() => {
-        if (!hostConn || !hostConn.open) {
+        if (!playerJoined) {
+          clearTimeout(retryTimer);
+          try { playerClient.end(true); } catch (_) {}
           status.textContent = "Kunne ikke finde rum " + pin + ". Tjek koden og prøv igen.";
           status.className = "status-msg error";
           $("btn-join-submit").disabled = false;
         }
-      }, 8000);
+      }, 7500);
 
-      playerPeer.on("open", () => {
-        hostConn = playerPeer.connect(ROOM_PREFIX + pin, { reliable: true });
-
-        hostConn.on("open", () => {
-          clearTimeout(connectTimeout);
-          hostConn.send({ type: "join", name: playerName });
-        });
-
-        hostConn.on("data", (msg) => handlePlayerMessage(msg));
-
-        hostConn.on("close", () => {
-          clearInterval(playerTimerInterval);
-          showSection("view-join");
-          $("btn-join-submit").disabled = false;
-          status.textContent = "Forbindelsen til værten blev afbrudt.";
-          status.className = "status-msg error";
-        });
-
-        hostConn.on("error", () => {
-          clearTimeout(connectTimeout);
-          status.textContent = "Kunne ikke forbinde til rummet.";
-          status.className = "status-msg error";
-          $("btn-join-submit").disabled = false;
+      playerClient.on("connect", () => {
+        const topics = [
+          `${TOPIC_PREFIX}${pin}/from-host`,
+          `${TOPIC_PREFIX}${pin}/to-player/${playerId}`
+        ];
+        playerClient.subscribe(topics, { qos: 0 }, (err) => {
+          if (err) {
+            clearTimeout(connectTimeout);
+            status.textContent = "Kunne ikke forbinde til rummet. Prøv igen.";
+            status.className = "status-msg error";
+            $("btn-join-submit").disabled = false;
+            return;
+          }
+          publishPlayer({ type: "join", playerId, name: playerName });
+          retryTimer = setTimeout(() => {
+            if (!playerJoined) {
+              publishPlayer({ type: "join", playerId, name: playerName });
+            }
+          }, 2500);
         });
       });
 
-      playerPeer.on("error", (err) => {
-        clearTimeout(connectTimeout);
-        status.textContent = err.type === "peer-unavailable"
-          ? "Rum " + pin + " blev ikke fundet. Tjek koden."
-          : "Forbindelsesfejl (" + err.type + "). Prøv igen.";
-        status.className = "status-msg error";
-        $("btn-join-submit").disabled = false;
+      playerClient.on("message", (_topic, payload) => {
+        try {
+          const msg = JSON.parse(payload.toString());
+          if (msg.type === "joined") {
+            playerJoined = true;
+            clearTimeout(connectTimeout);
+            clearTimeout(retryTimer);
+          }
+          handlePlayerMessage(msg);
+        } catch (_) {}
+      });
+
+      playerClient.on("error", () => {
+        if (!playerJoined) {
+          clearTimeout(connectTimeout);
+          clearTimeout(retryTimer);
+          status.textContent = "Forbindelsesfejl. Tjek netværk og prøv igen.";
+          status.className = "status-msg error";
+          $("btn-join-submit").disabled = false;
+        }
       });
     });
 
@@ -1695,12 +1756,18 @@
         showPlayerSub("player-lobby");
       } else if (msg.type === "host_closed") {
         clearInterval(playerTimerInterval);
+        if (playerClient) {
+          try { playerClient.end(true); } catch (_) {}
+          playerClient = null;
+        }
+        playerJoined = false;
         showSection("view-join");
         $("btn-join-submit").disabled = false;
         $("join-status").textContent = "Værten lukkede rummet.";
         $("join-status").className = "status-msg";
       } else if (msg.type === "question") {
         playerLocked = false;
+        playerCurrentQIndex = msg.index;
         showPlayerSub("player-question");
         $("player-q-num").textContent = msg.index + 1;
         $("player-q-text").textContent = `${msg.index + 1}. ${msg.q}`;
@@ -1718,9 +1785,7 @@
             if (playerLocked) return;
             playerLocked = true;
             const idx = Number(btn.dataset.idx);
-            if (hostConn && hostConn.open) {
-              hostConn.send({ type: "answer", choice: idx });
-            }
+            publishPlayer({ type: "answer", playerId, choice: idx, index: playerCurrentQIndex });
             $("player-locked-choice").textContent = `Du valgte: ${LETTERS[idx]}) ${msg.options[idx]}`;
             showPlayerSub("player-locked");
           });
