@@ -226,6 +226,70 @@
       outline-offset: 1px;
     }
 
+    @media screen and (max-width: 720px) {
+      body {
+        padding: 10px;
+      }
+
+      .page {
+        padding: 18px 16px;
+      }
+
+      header {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 14px;
+      }
+
+      h1 {
+        font-size: 24px;
+      }
+
+      .meta-fields {
+        flex-wrap: wrap;
+        gap: 10px 16px;
+      }
+
+      .meta-field {
+        min-width: 140px;
+      }
+
+      .hero-figure {
+        width: 100%;
+        max-width: 220px;
+        margin: 0 auto;
+      }
+
+      .quiz-grid {
+        grid-template-columns: 1fr;
+        gap: 12px;
+      }
+
+      .q-title {
+        font-size: 14px;
+      }
+
+      .options {
+        font-size: 13.5px;
+      }
+
+      .option-label {
+        padding: 6px 6px;
+        margin-left: -6px;
+        gap: 10px;
+      }
+
+      .option-radio {
+        width: 16px;
+        height: 16px;
+      }
+
+      .option-radio::before {
+        width: 9px;
+        height: 9px;
+      }
+    }
+
     @page {
       size: A4 portrait;
       margin: 12mm;
