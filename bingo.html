@@ -1,0 +1,2742 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Dansk Banko &amp; Bingo</title>
+  <meta name="description" content="Spil klassisk dansk banko (1–90) og bingo (1–75) live med venner og familie via rumkode og QR-kode.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23f8f6f2' stroke='%237a1c1c' stroke-width='4'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-family='Georgia,serif' font-weight='bold' font-size='30' fill='%237a1c1c'%3E90%3C/text%3E%3C/svg%3E">
+  <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+  <style>
+    :root {
+      --ink: #1a1a1a;
+      --muted: #555555;
+      --accent: #7a1c1c;
+      --accent-dark: #5c1313;
+      --gold: #8c6d1f;
+      --gold-bg: #fbf7eb;
+      --border: #cccccc;
+      --bg-outer: #ece9e2;
+      --bg-paper: #ffffff;
+      --bg-subtle: #f8f6f2;
+      --correct: #245c34;
+      --correct-bg: #eef6f0;
+      --wrong-bg: #f9eeee;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100dvh;
+      font-family: Georgia, "Times New Roman", serif;
+      color: var(--ink);
+      background-color: var(--bg-outer);
+      line-height: 1.45;
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .app-shell {
+      width: 100%;
+      max-width: 920px;
+      margin: 0 auto;
+    }
+
+    .card {
+      background: var(--bg-paper);
+      padding: 28px 32px;
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.12);
+      border: 1px solid #dcd8cf;
+      border-top: 3px solid var(--accent);
+    }
+
+    /* Landing */
+    .landing-card {
+      max-width: 560px;
+      margin: 0 auto;
+      text-align: center;
+    }
+
+    .emblem-box {
+      width: 112px;
+      height: 112px;
+      margin: 0 auto 18px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      box-shadow: inset 0 0 0 4px var(--bg-paper), inset 0 0 0 5px var(--gold);
+    }
+
+    .emblem-num {
+      font-size: 40px;
+      font-weight: bold;
+      color: var(--accent);
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .emblem-label {
+      font-size: 10px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--gold);
+      font-weight: bold;
+      margin-top: 4px;
+    }
+
+    h1 {
+      color: var(--accent);
+      font-size: clamp(25px, 5vw, 34px);
+      margin: 0 0 8px;
+      letter-spacing: 0.3px;
+      line-height: 1.15;
+    }
+
+    h2 {
+      color: var(--accent);
+      margin: 0 0 6px;
+      font-size: 23px;
+    }
+
+    h3 {
+      color: var(--ink);
+      margin: 0 0 8px;
+      font-size: 16px;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      font-style: italic;
+      font-size: 14.5px;
+      margin: 0 0 22px;
+      line-height: 1.45;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: 1px solid transparent;
+      font-weight: bold;
+      font-size: 15px;
+      padding: 12px 20px;
+      cursor: pointer;
+      transition: background-color 0.12s ease, border-color 0.12s ease, opacity 0.15s ease, transform 0.08s ease;
+      font-family: inherit;
+      text-decoration: none;
+    }
+
+    .btn:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent-dark);
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-dark);
+    }
+
+    .btn-gold {
+      background: var(--bg-subtle);
+      color: var(--ink);
+      border-color: var(--gold);
+    }
+
+    .btn-gold:hover:not(:disabled) {
+      background: #efeae0;
+    }
+
+    .btn-correct {
+      background: var(--correct);
+      color: #ffffff;
+      border-color: #194225;
+    }
+
+    .btn-correct:hover:not(:disabled) {
+      background: #1b4728;
+    }
+
+    .btn-secondary {
+      background: var(--bg-paper);
+      color: var(--ink);
+      border-color: var(--border);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: var(--bg-subtle);
+    }
+
+    .btn-sm {
+      font-size: 13px;
+      padding: 7px 12px;
+    }
+
+    .btn-lg {
+      font-size: 17px;
+      padding: 14px 26px;
+    }
+
+    .role-buttons {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .landing-note {
+      margin-top: 20px;
+      padding-top: 16px;
+      border-top: 1px solid #e6e1d6;
+      font-size: 12.5px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    /* Inputs */
+    .form-group {
+      text-align: left;
+      margin-bottom: 14px;
+    }
+
+    .form-group label {
+      display: block;
+      font-size: 13px;
+      font-weight: bold;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+
+    .text-input {
+      width: 100%;
+      font-size: 17px;
+      padding: 11px 12px;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      color: var(--ink);
+      outline: none;
+      font-family: inherit;
+    }
+
+    .text-input:focus {
+      border-color: var(--accent);
+      background-color: #fffdfa;
+    }
+
+    .pin-input {
+      font-size: 26px;
+      font-weight: bold;
+      letter-spacing: 8px;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .status-msg {
+      margin-top: 12px;
+      font-size: 13.5px;
+      min-height: 20px;
+      color: var(--muted);
+    }
+
+    .status-msg.error {
+      color: var(--accent);
+      font-weight: bold;
+    }
+
+    /* Top Bar */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 12px;
+      margin-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+
+    .top-bar-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      padding: 5px 11px;
+      font-size: 13px;
+      font-weight: bold;
+      color: var(--ink);
+    }
+
+    .pill.accent {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    .pill.gold {
+      background: var(--gold-bg);
+      border-color: var(--gold);
+      color: #5c450d;
+    }
+
+    /* Host Lobby */
+    .lobby-grid {
+      display: grid;
+      grid-template-columns: 1fr 205px;
+      gap: 20px;
+      align-items: center;
+      margin-bottom: 20px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .pin-banner {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      padding: 18px 20px;
+      text-align: center;
+    }
+
+    .pin-label {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 1.4px;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .pin-code {
+      font-size: clamp(38px, 7vw, 56px);
+      font-weight: bold;
+      letter-spacing: 8px;
+      color: var(--accent);
+      line-height: 1.05;
+      margin: 4px 0 10px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .join-url-hint {
+      font-size: 12.5px;
+      color: var(--muted);
+      word-break: break-all;
+      margin-bottom: 12px;
+    }
+
+    .qr-box {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      padding: 10px;
+      text-align: center;
+    }
+
+    .qr-box img {
+      width: 170px;
+      height: 170px;
+      display: block;
+      margin: 0 auto;
+    }
+
+    .qr-box span {
+      display: block;
+      margin-top: 6px;
+      font-size: 11.5px;
+      color: var(--muted);
+      font-style: italic;
+    }
+
+    .settings-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .setting-box {
+      padding: 10px 12px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      font-size: 13px;
+    }
+
+    .setting-box label {
+      display: block;
+      font-weight: bold;
+      color: var(--muted);
+      margin-bottom: 5px;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+    }
+
+    .select-input {
+      width: 100%;
+      padding: 6px 8px;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      font-family: inherit;
+      font-size: 13.5px;
+      color: var(--ink);
+    }
+
+    .host-play-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      padding: 10px 14px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      margin-bottom: 16px;
+      font-size: 14px;
+    }
+
+    .host-play-row label {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      cursor: pointer;
+      font-weight: bold;
+    }
+
+    .host-name-input {
+      padding: 6px 10px;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      font-family: inherit;
+      font-size: 14px;
+      color: var(--ink);
+      width: 185px;
+    }
+
+    .host-name-input:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    .players-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 8px;
+      flex-wrap: wrap;
+    }
+
+    .player-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      min-height: 52px;
+      align-items: center;
+      padding: 12px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      margin-bottom: 18px;
+    }
+
+    .player-chip {
+      background: #ffffff;
+      border: 1px solid var(--gold);
+      color: var(--ink);
+      font-weight: bold;
+      padding: 6px 12px;
+      font-size: 14px;
+    }
+
+    .lobby-controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    /* Stage Bar */
+    .stage-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 10px 14px;
+      background: var(--gold-bg);
+      border: 1px solid var(--gold);
+      border-left: 4px solid var(--gold);
+      margin-bottom: 16px;
+      font-size: 14px;
+    }
+
+    .stage-steps {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .stage-badge {
+      padding: 3px 10px;
+      font-size: 12.5px;
+      border: 1px solid var(--border);
+      background: var(--bg-paper);
+      color: var(--muted);
+    }
+
+    .stage-badge.active {
+      background: var(--accent);
+      border-color: var(--accent-dark);
+      color: #ffffff;
+      font-weight: bold;
+    }
+
+    .stage-badge.won {
+      background: var(--correct-bg);
+      border-color: var(--correct);
+      color: var(--correct);
+      font-weight: bold;
+    }
+
+    /* Caller Hero */
+    .caller-grid {
+      display: grid;
+      grid-template-columns: 270px 1fr;
+      gap: 18px;
+      align-items: start;
+      margin-bottom: 18px;
+    }
+
+    .caller-panel {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-top: 3px solid var(--accent);
+      padding: 18px 16px;
+      text-align: center;
+    }
+
+    .drawn-ball {
+      width: 124px;
+      height: 124px;
+      margin: 4px auto 10px;
+      background: var(--bg-paper);
+      border: 3px solid var(--accent);
+      box-shadow: inset 0 0 0 4px var(--bg-subtle);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.16s ease;
+    }
+
+    .drawn-ball.pop {
+      transform: scale(1.06);
+    }
+
+    .drawn-ball-letter {
+      font-size: 15px;
+      font-weight: bold;
+      letter-spacing: 2px;
+      color: var(--gold);
+      line-height: 1;
+      margin-bottom: 2px;
+    }
+
+    .drawn-ball-num {
+      font-size: 54px;
+      font-weight: bold;
+      color: var(--accent);
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .drawn-nickname {
+      font-size: 13.5px;
+      font-style: italic;
+      color: var(--muted);
+      min-height: 20px;
+      margin-bottom: 12px;
+    }
+
+    .drawn-meta {
+      font-size: 12.5px;
+      color: var(--muted);
+      margin-bottom: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .caller-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .recent-strip {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid #dfd9ce;
+    }
+
+    .recent-label {
+      font-size: 11.5px;
+      color: var(--muted);
+      margin-right: 2px;
+    }
+
+    .recent-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 30px;
+      height: 26px;
+      padding: 0 6px;
+      background: var(--bg-paper);
+      border: 1px solid var(--border);
+      font-size: 13px;
+      font-weight: bold;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .recent-num.latest {
+      background: var(--accent);
+      border-color: var(--accent-dark);
+      color: #ffffff;
+    }
+
+    /* Master Board */
+    .master-board-wrap {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      padding: 12px;
+    }
+
+    .master-board-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12.5px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      margin-bottom: 8px;
+      font-weight: bold;
+    }
+
+    .master-grid-90 {
+      display: grid;
+      grid-template-columns: repeat(10, 1fr);
+      gap: 4px;
+    }
+
+    .master-grid-75 {
+      display: grid;
+      grid-template-columns: 28px repeat(15, 1fr);
+      gap: 3px;
+      align-items: center;
+    }
+
+    .master-row-letter {
+      font-weight: bold;
+      font-size: 13px;
+      color: var(--accent);
+      text-align: center;
+    }
+
+    .master-cell {
+      aspect-ratio: 1.25 / 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--bg-paper);
+      border: 1px solid #ddd8ce;
+      font-size: 12.5px;
+      color: #9a948a;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .master-cell.drawn {
+      background: #efe6d5;
+      border-color: var(--gold);
+      color: var(--ink);
+      font-weight: bold;
+    }
+
+    .master-cell.latest {
+      background: var(--accent);
+      border-color: var(--accent-dark);
+      color: #ffffff;
+      font-weight: bold;
+    }
+
+    /* Claim Verification Banner */
+    .claim-banner {
+      padding: 16px 18px;
+      margin-bottom: 18px;
+      border: 1px solid var(--accent);
+      border-left: 5px solid var(--accent);
+      background: #fdf9f3;
+    }
+
+    .claim-banner.valid {
+      border-color: var(--correct);
+      border-left-color: var(--correct);
+      background: var(--correct-bg);
+    }
+
+    .claim-banner.invalid {
+      border-color: var(--accent);
+      border-left-color: var(--accent);
+      background: var(--wrong-bg);
+    }
+
+    .claim-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+
+    .claim-title {
+      font-size: 18px;
+      font-weight: bold;
+      color: var(--ink);
+    }
+
+    .claim-verdict {
+      font-size: 13.5px;
+      font-weight: bold;
+      margin-bottom: 10px;
+    }
+
+    .claim-actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+    }
+
+    /* Banko & Bingo Cards */
+    .cards-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      margin: 14px 0;
+    }
+
+    .bingo-plate {
+      background: #fffdf9;
+      border: 2px solid #8a7f70;
+      padding: 10px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+    }
+
+    .plate-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+
+    .plate-header strong {
+      color: var(--accent);
+      letter-spacing: 0.6px;
+      text-transform: uppercase;
+      font-size: 12px;
+    }
+
+    /* 90-ball Danish Banko grid (3x9) */
+    .banko-grid {
+      display: grid;
+      grid-template-columns: repeat(9, 1fr);
+      gap: 3px;
+      background: #b5ada0;
+      border: 1px solid #8a7f70;
+      padding: 3px;
+    }
+
+    .banko-cell {
+      aspect-ratio: 1 / 1.05;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: clamp(14px, 2.8vw, 22px);
+      font-weight: bold;
+      font-variant-numeric: tabular-nums;
+      font-family: inherit;
+      border: none;
+      padding: 0;
+      position: relative;
+      transition: background-color 0.12s ease, color 0.12s ease;
+    }
+
+    .banko-cell.empty {
+      background: #ede9e0;
+      cursor: default;
+    }
+
+    .banko-cell.num {
+      background: #ffffff;
+      color: var(--ink);
+      cursor: pointer;
+    }
+
+    .banko-cell.num:hover {
+      background: #f6f1e7;
+    }
+
+    .banko-cell.marked {
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    .banko-cell.marked:hover {
+      background: var(--accent-dark);
+    }
+
+    .banko-cell.verified-hit {
+      background: var(--correct);
+      color: #ffffff;
+    }
+
+    .banko-cell.verified-miss {
+      background: #f3d6d6;
+      color: var(--accent-dark);
+    }
+
+    .banko-cell.row-complete {
+      box-shadow: inset 0 0 0 2px #f2d588;
+    }
+
+    /* 75-ball Bingo grid (5x5) */
+    .bingo75-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 4px;
+      background: #b5ada0;
+      border: 1px solid #8a7f70;
+      padding: 4px;
+      max-width: 420px;
+      margin: 0 auto;
+    }
+
+    .bingo75-head {
+      background: var(--accent);
+      color: #ffffff;
+      text-align: center;
+      font-weight: bold;
+      font-size: 18px;
+      letter-spacing: 1px;
+      padding: 6px 0;
+    }
+
+    .bingo75-cell {
+      aspect-ratio: 1 / 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: clamp(16px, 3.5vw, 24px);
+      font-weight: bold;
+      font-variant-numeric: tabular-nums;
+      font-family: inherit;
+      border: none;
+      background: #ffffff;
+      color: var(--ink);
+      cursor: pointer;
+      transition: background-color 0.12s ease, color 0.12s ease;
+    }
+
+    .bingo75-cell:hover {
+      background: #f6f1e7;
+    }
+
+    .bingo75-cell.free {
+      background: var(--gold-bg);
+      color: var(--gold);
+      font-size: 13px;
+      letter-spacing: 1px;
+      cursor: default;
+    }
+
+    .bingo75-cell.marked {
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    .bingo75-cell.verified-hit {
+      background: var(--correct);
+      color: #ffffff;
+    }
+
+    /* Player view */
+    .player-card {
+      max-width: 640px;
+      margin: 0 auto;
+      text-align: center;
+    }
+
+    .player-drawn-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 12px 16px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      margin-bottom: 14px;
+      text-align: left;
+    }
+
+    .player-latest-num {
+      font-size: 36px;
+      font-weight: bold;
+      color: var(--accent);
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+      min-width: 64px;
+      text-align: center;
+      padding: 6px 10px;
+      background: #ffffff;
+      border: 2px solid var(--accent);
+    }
+
+    .player-controls-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+    }
+
+    .feedback-box {
+      padding: 18px 16px;
+      margin: 10px 0 14px;
+      border: 1px solid var(--border);
+      text-align: center;
+    }
+
+    .feedback-box.correct {
+      background: var(--correct-bg);
+      border-color: var(--correct);
+      border-left: 4px solid var(--correct);
+      color: #173f22;
+    }
+
+    .feedback-box.wrong {
+      background: var(--wrong-bg);
+      border-color: var(--accent);
+      border-left: 4px solid var(--accent);
+      color: var(--accent-dark);
+    }
+
+    .feedback-box.waiting {
+      background: var(--bg-subtle);
+      border-color: var(--border);
+      border-left: 4px solid var(--gold);
+      color: var(--ink);
+    }
+
+    .feedback-title {
+      font-size: 20px;
+      font-weight: bold;
+      margin: 0 0 6px;
+    }
+
+    .feedback-sub {
+      font-size: 14px;
+      margin: 4px 0 0;
+      line-height: 1.45;
+    }
+
+    /* Winners honor roll */
+    .winners-list {
+      list-style: none;
+      padding: 0;
+      margin: 14px 0 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      text-align: left;
+    }
+
+    .winner-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 14px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--gold);
+      font-size: 15px;
+    }
+
+    .winner-row.grand {
+      background: var(--gold-bg);
+      border-color: var(--gold);
+      border-left: 4px solid var(--accent);
+    }
+
+    .winner-stage {
+      font-size: 12.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--muted);
+      font-weight: bold;
+    }
+
+    .winner-name {
+      font-weight: bold;
+      color: var(--ink);
+    }
+
+    .drawn-drawer {
+      margin-top: 12px;
+      padding: 10px 12px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      text-align: left;
+      font-size: 13px;
+    }
+
+    .drawn-drawer-nums {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 8px;
+    }
+
+    .host-own-card-section {
+      margin-top: 20px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+
+    @media (max-width: 780px) {
+      .caller-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .settings-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 700px) {
+      body {
+        padding: 10px;
+      }
+
+      .card {
+        padding: 18px 14px;
+      }
+
+      .role-buttons {
+        grid-template-columns: 1fr;
+      }
+
+      .lobby-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .qr-box img {
+        width: 150px;
+        height: 150px;
+      }
+
+      .master-grid-75 {
+        grid-template-columns: 20px repeat(15, 1fr);
+        gap: 2px;
+      }
+
+      .master-cell {
+        font-size: 10.5px;
+      }
+
+      .banko-cell {
+        font-size: 14px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+
+    <!-- ==================== LANDING VIEW ==================== -->
+    <section id="view-landing" class="card landing-card">
+      <div class="emblem-box" aria-hidden="true">
+        <span class="emblem-num">90</span>
+        <span class="emblem-label">Banko</span>
+      </div>
+      <h1>Dansk Banko &amp; Bingo</h1>
+      <p class="subtitle">Klassisk live-banko i browseren — værten trækker tallene på storskærm, og spillerne krydser af på deres egne plader på mobilen.</p>
+
+      <div class="role-buttons">
+        <button id="btn-go-join" class="btn btn-primary" type="button">Deltag i spil</button>
+        <button id="btn-go-host" class="btn btn-gold" type="button">Vær vært</button>
+      </div>
+
+      <div class="landing-note">
+        Understøtter både klassisk dansk 90-tals banko (1 række, 2 rækker og fuld plade) samt 75-tals bingo. Ingen konto eller installation påkrævet.
+      </div>
+    </section>
+
+    <!-- ==================== PLAYER JOIN VIEW ==================== -->
+    <section id="view-join" class="card player-card hidden">
+      <h1 style="font-size: 25px; margin-bottom: 4px;">Deltag i banko</h1>
+      <p class="subtitle" style="margin-bottom: 18px;">Indtast rumkoden fra værtens skærm</p>
+
+      <form id="join-form" autocomplete="off">
+        <div class="form-group">
+          <label for="input-pin">Rumkode (4 cifre)</label>
+          <input id="input-pin" class="text-input pin-input" type="text" inputmode="numeric" maxlength="4" placeholder="1234" required>
+        </div>
+        <div class="form-group">
+          <label for="input-name">Navn</label>
+          <input id="input-name" class="text-input" type="text" maxlength="20" placeholder="f.eks. Gamle Ole" required>
+        </div>
+        <button id="btn-join-submit" class="btn btn-primary" type="submit" style="width: 100%;">Deltag</button>
+      </form>
+
+      <div id="join-status" class="status-msg"></div>
+      <div style="margin-top: 14px;">
+        <button id="btn-join-back" class="btn btn-secondary btn-sm" type="button">Tilbage</button>
+      </div>
+    </section>
+
+    <!-- ==================== HOST VIEW ==================== -->
+    <section id="view-host" class="card hidden">
+      <div class="top-bar">
+        <span class="pill accent">Vært · Rum <span id="host-top-pin">----</span></span>
+        <div class="top-bar-group">
+          <span class="pill">Spillere: <span id="host-player-count">0</span></span>
+          <button id="btn-voice-toggle" class="btn btn-secondary btn-sm" type="button">Oplæsning: Til</button>
+          <button id="btn-sound-toggle" class="btn btn-secondary btn-sm" type="button">Lyd: Til</button>
+        </div>
+      </div>
+
+      <!-- Host: Lobby -->
+      <div id="host-lobby">
+        <div class="lobby-grid">
+          <div class="pin-banner">
+            <div class="pin-label">Rumkode</div>
+            <div id="host-pin-display" class="pin-code">....</div>
+            <div id="host-join-url" class="join-url-hint">Opretter rum...</div>
+            <button id="btn-copy-link" class="btn btn-gold btn-sm" type="button">Kopiér deltagerlink</button>
+          </div>
+          <div class="qr-box">
+            <img id="host-qr-img" alt="QR-kode til at deltage" src="">
+            <span>Scan med mobilen</span>
+          </div>
+        </div>
+
+        <div class="settings-grid">
+          <div class="setting-box">
+            <label for="select-mode">Spiltype</label>
+            <select id="select-mode" class="select-input">
+              <option value="90" selected>Dansk Banko (1–90)</option>
+              <option value="75">Klassisk Bingo (1–75)</option>
+            </select>
+          </div>
+          <div class="setting-box">
+            <label for="select-plates">Plader pr. spiller</label>
+            <select id="select-plates" class="select-input">
+              <option value="1" selected>1 plade</option>
+              <option value="2">2 plader</option>
+            </select>
+          </div>
+          <div class="setting-box">
+            <label for="select-autodraw">Trækningshastighed</label>
+            <select id="select-autodraw" class="select-input">
+              <option value="0" selected>Manuelt (vært klikker)</option>
+              <option value="5">Auto hvert 5. sek.</option>
+              <option value="8">Auto hvert 8. sek.</option>
+              <option value="12">Auto hvert 12. sek.</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="host-play-row">
+          <label>
+            <input type="checkbox" id="chk-host-plays" checked>
+            Spil selv med som vært
+          </label>
+          <input type="text" id="input-host-name" class="host-name-input" maxlength="20" value="Vært" placeholder="Dit navn">
+        </div>
+
+        <div class="players-header">
+          <strong style="font-size: 15px;">Tilsluttede spillere</strong>
+          <span style="font-size: 12.5px; color: var(--muted); font-style: italic;">Hver spiller får automatisk unikke plader</span>
+        </div>
+
+        <div id="host-player-chips" class="player-chips">
+          <span style="color: var(--muted); font-size: 13.5px; font-style: italic;">Venter på spillere...</span>
+        </div>
+
+        <div class="lobby-controls">
+          <button id="btn-host-leave" class="btn btn-secondary btn-sm" type="button">Afslut rum</button>
+          <button id="btn-host-start" class="btn btn-primary" type="button" disabled>Start spil</button>
+        </div>
+      </div>
+
+      <!-- Host: Active Game -->
+      <div id="host-game" class="hidden">
+        <div class="stage-strip">
+          <div><strong>Spiller om:</strong> <span id="host-current-stage-label">1 række</span></div>
+          <div id="host-stage-steps" class="stage-steps"></div>
+        </div>
+
+        <!-- Pending Claim Banner -->
+        <div id="host-claim-banner" class="claim-banner hidden">
+          <div class="claim-header">
+            <div id="host-claim-title" class="claim-title">BANKO!</div>
+            <span id="host-claim-stage-pill" class="pill accent">1 række</span>
+          </div>
+          <div id="host-claim-verdict" class="claim-verdict"></div>
+          <div id="host-claim-preview"></div>
+          <div class="claim-actions">
+            <button id="btn-claim-approve" class="btn btn-correct" type="button">Godkend vinder</button>
+            <button id="btn-claim-reject" class="btn btn-secondary" type="button">Afvis (falsk banko)</button>
+          </div>
+        </div>
+
+        <div class="caller-grid">
+          <div class="caller-panel">
+            <div class="pin-label">Seneste tal</div>
+            <div id="host-drawn-ball" class="drawn-ball">
+              <span id="host-ball-letter" class="drawn-ball-letter hidden"></span>
+              <span id="host-ball-num" class="drawn-ball-num">--</span>
+            </div>
+            <div id="host-drawn-nickname" class="drawn-nickname">Klar til første trækning</div>
+            <div class="drawn-meta">Trukket: <strong id="host-drawn-count">0</strong> / <span id="host-drawn-total">90</span></div>
+
+            <div class="caller-actions">
+              <button id="btn-host-draw" class="btn btn-primary btn-lg" type="button">Træk næste tal</button>
+              <button id="btn-host-auto-toggle" class="btn btn-gold btn-sm" type="button">Start auto-træk</button>
+            </div>
+
+            <div class="recent-strip">
+              <span class="recent-label">Seneste:</span>
+              <div id="host-recent-nums" style="display: inline-flex; gap: 5px; flex-wrap: wrap;">
+                <span style="font-size: 12px; color: var(--muted); font-style: italic;">Ingen endnu</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="master-board-wrap">
+            <div class="master-board-title">
+              <span>Nummeroversigt</span>
+              <span id="host-mode-label">Dansk Banko 1–90</span>
+            </div>
+            <div id="host-master-board"></div>
+          </div>
+        </div>
+
+        <!-- Winners so far -->
+        <div id="host-winners-wrap" class="hidden" style="margin-bottom: 14px;">
+          <h3>Vindere indtil nu</h3>
+          <ul id="host-winners-list" class="winners-list"></ul>
+        </div>
+
+        <!-- Host's own interactive card(s) when playing along -->
+        <div id="host-own-section" class="host-own-card-section hidden">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px;">
+            <h3 style="margin: 0;">Din egen plade (<span id="host-own-name">Vært</span>)</h3>
+            <label style="font-size: 13px; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
+              <input type="checkbox" id="chk-host-automark">
+              Auto-markér trukne tal
+            </label>
+          </div>
+          <div id="host-own-cards" class="cards-stack"></div>
+          <div style="text-align: center; margin-top: 10px;">
+            <button id="btn-host-claim" class="btn btn-primary" type="button">Råb BANKO!</button>
+          </div>
+        </div>
+
+        <div class="lobby-controls" style="margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border);">
+          <button id="btn-host-back-lobby" class="btn btn-secondary btn-sm" type="button">Tilbage til lobby</button>
+          <span style="font-size: 12.5px; color: var(--muted); font-style: italic;">Tip: Tryk mellemrum for at trække næste tal</span>
+        </div>
+      </div>
+
+      <!-- Host: Finished -->
+      <div id="host-finished" class="hidden">
+        <h2 style="text-align: center; font-size: 28px;">Spillet er slut</h2>
+        <p class="subtitle" style="text-align: center; margin-bottom: 14px;">Tillykke til alle vinderne — fuld plade er fundet.</p>
+        <ul id="host-final-winners" class="winners-list"></ul>
+        <div class="lobby-controls" style="margin-top: 20px;">
+          <button id="btn-host-new-room" class="btn btn-secondary" type="button">Nyt rum</button>
+          <button id="btn-host-replay" class="btn btn-primary" type="button">Spil igen (samme rum)</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== PLAYER GAME VIEW ==================== -->
+    <section id="view-player" class="card player-card hidden">
+      <div class="top-bar" style="margin-bottom: 14px;">
+        <span class="pill accent" id="player-name-pill">Spiller</span>
+        <span class="pill gold" id="player-stage-pill">Venter</span>
+      </div>
+
+      <!-- Player: Lobby Waiting -->
+      <div id="player-lobby">
+        <div class="feedback-box waiting">
+          <div class="feedback-title">Du er inde</div>
+          <p class="feedback-sub">Venter på at værten starter <em>Dansk Banko &amp; Bingo</em>...</p>
+        </div>
+        <p style="font-size: 13px; color: var(--muted); font-style: italic;">Når spillet starter, får du automatisk din egen unikke plade her på skærmen.</p>
+      </div>
+
+      <!-- Player: Active Game -->
+      <div id="player-game" class="hidden">
+        <div class="player-drawn-bar">
+          <div id="player-latest-num" class="player-latest-num">--</div>
+          <div style="flex: 1;">
+            <div style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted); font-weight: bold;">
+              Seneste trukne tal (<span id="player-drawn-count">0</span> / <span id="player-drawn-total">90</span>)
+            </div>
+            <div id="player-latest-nick" style="font-size: 14px; font-style: italic; color: var(--ink); margin-top: 2px;">Venter på første tal...</div>
+            <div id="player-recent-inline" style="font-size: 12px; color: var(--muted); margin-top: 4px;"></div>
+          </div>
+        </div>
+
+        <div id="player-notice" class="feedback-box waiting hidden" style="padding: 12px 14px;">
+          <div id="player-notice-title" class="feedback-title" style="font-size: 16px;"></div>
+          <p id="player-notice-sub" class="feedback-sub" style="font-size: 13.5px;"></p>
+        </div>
+
+        <div id="player-cards" class="cards-stack"></div>
+
+        <div class="player-controls-row">
+          <label style="font-size: 13px; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
+            <input type="checkbox" id="chk-player-automark">
+            Auto-markér trukne tal
+          </label>
+          <button id="btn-player-toggle-drawn" class="btn btn-secondary btn-sm" type="button">Vis trukne tal</button>
+        </div>
+
+        <div style="margin-top: 16px;">
+          <button id="btn-player-claim" class="btn btn-primary btn-lg" type="button" style="width: 100%;">Råb BANKO!</button>
+        </div>
+
+        <div id="player-drawn-drawer" class="drawn-drawer hidden">
+          <strong>Alle trukne tal indtil nu:</strong>
+          <div id="player-drawn-list" class="drawn-drawer-nums"></div>
+        </div>
+
+        <div id="player-winners-wrap" class="hidden" style="margin-top: 16px; text-align: left;">
+          <h3>Vindere i dette spil</h3>
+          <ul id="player-winners-list" class="winners-list"></ul>
+        </div>
+      </div>
+
+      <!-- Player: Finished -->
+      <div id="player-finished" class="hidden">
+        <h2 style="text-align: center; font-size: 26px;">Spillet er slut</h2>
+        <p class="subtitle" style="text-align: center; margin-bottom: 12px;">Fuld plade er fundet — tak for spillet.</p>
+        <ul id="player-final-winners" class="winners-list"></ul>
+        <p style="font-size: 13px; color: var(--muted); font-style: italic;">Venter på om værten starter en ny runde...</p>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    // ==================== DANISH BANKO NICKNAMES ====================
+    const BANKO_NICKNAMES = {
+      1: "Første nummer — eneren",
+      2: "Den lille and",
+      3: "Tre gode venner",
+      4: "Fire flade",
+      5: "En håndfuld",
+      7: "Lykketallet syv",
+      9: "Den sidste i første kolonne",
+      10: "Kanonen — ti",
+      11: "To lange ben",
+      12: "Et dusin",
+      13: "Ulykkestallet tretten",
+      15: "Et kvarter",
+      18: "Myndig",
+      20: "En snes",
+      21: "Højeste i blackjack",
+      22: "To små ænder",
+      24: "Juleaften",
+      25: "Sølvbrudeparret",
+      30: "Pebermø og pebersvend",
+      33: "Alle treerne",
+      40: "Fyrre, fed og færdig",
+      44: "To stole",
+      45: "Halvvejs til Gamle Ole",
+      50: "Guldbrylluppet — halvvejs til hundrede",
+      55: "To femmere på stribe",
+      60: "En time",
+      66: "Clickety click — to seksere",
+      69: "Op og ned",
+      70: "Støvets år",
+      75: "Tre kvarter",
+      77: "To økser",
+      80: "Otte og nul — firs",
+      88: "To tykke damer",
+      89: "Næsten i mål",
+      90: "Gamle Ole — højeste nummer"
+    };
+
+    const BINGO75_LETTERS = ["B", "I", "N", "G", "O"];
+    const BROKER_URL = "wss://broker.emqx.io:8084/mqtt";
+    const TOPIC_PREFIX = "dansk-bingo-2026/";
+
+    function getStagesForMode(mode) {
+      if (mode === 75) {
+        return [
+          { key: "row1", label: "1 række" },
+          { key: "full", label: "Fuld plade" }
+        ];
+      }
+      return [
+        { key: "row1", label: "1 række" },
+        { key: "row2", label: "2 rækker" },
+        { key: "full", label: "Fuld plade" }
+      ];
+    }
+
+    function formatNumberLabel(num, mode) {
+      if (mode === 75) {
+        const idx = Math.min(4, Math.floor((num - 1) / 15));
+        return `${BINGO75_LETTERS[idx]}-${num}`;
+      }
+      return String(num);
+    }
+
+    function getNickname(num, mode) {
+      if (mode === 75) {
+        const idx = Math.min(4, Math.floor((num - 1) / 15));
+        return `Kolonne ${BINGO75_LETTERS[idx]} · nummer ${num}`;
+      }
+      return BANKO_NICKNAMES[num] || `Nummer ${num}`;
+    }
+
+    // ==================== HELPERS & AUDIO ====================
+    const $ = (id) => document.getElementById(id);
+
+    function showSection(id) {
+      ["view-landing", "view-join", "view-host", "view-player"].forEach((v) => {
+        $(v).classList.toggle("hidden", v !== id);
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function shuffle(arr) {
+      const a = arr.slice();
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    let soundEnabled = true;
+    let voiceEnabled = true;
+    let audioCtx = null;
+
+    function playTone(freq, duration = 0.12, type = "sine", vol = 0.1) {
+      if (!soundEnabled) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (_) {}
+    }
+
+    function playFanfare() {
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+        setTimeout(() => playTone(f, 0.24, "triangle", 0.13), i * 110);
+      });
+    }
+
+    function playClaimAlert() {
+      [784, 987.77, 1174.66].forEach((f, i) => {
+        setTimeout(() => playTone(f, 0.18, "triangle", 0.13), i * 95);
+      });
+    }
+
+    function speakNumber(num, mode) {
+      if (!voiceEnabled || !("speechSynthesis" in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const text = mode === 75
+          ? `${BINGO75_LETTERS[Math.min(4, Math.floor((num - 1) / 15))]} ${num}`
+          : (BANKO_NICKNAMES[num] ? `${num}. ${BANKO_NICKNAMES[num]}` : `Nummer ${num}`);
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = "da-DK";
+        utter.rate = 0.96;
+        window.speechSynthesis.speak(utter);
+      } catch (_) {}
+    }
+
+    // ==================== CARD GENERATION & VERIFICATION ====================
+    function generateBanko90Card() {
+      // Authentic Danish 3x9 bankoplade: 15 numbers, 5 per row, 1-3 per column, sorted vertically
+      const colCounts = [1, 1, 1, 1, 1, 1, 1, 1, 1];
+      let remaining = 6;
+      while (remaining > 0) {
+        const c = Math.floor(Math.random() * 9);
+        if (colCounts[c] < 3) {
+          colCounts[c]++;
+          remaining--;
+        }
+      }
+
+      // Assign rows greedily from largest column count to smallest -> guaranteed [5, 5, 5]
+      const grid = [
+        Array(9).fill(null),
+        Array(9).fill(null),
+        Array(9).fill(null)
+      ];
+      const rowCounts = [0, 0, 0];
+      const colOrder = shuffle([0, 1, 2, 3, 4, 5, 6, 7, 8]).sort((a, b) => colCounts[b] - colCounts[a]);
+
+      for (const col of colOrder) {
+        const count = colCounts[col];
+        const rows = shuffle([0, 1, 2]).sort((a, b) => rowCounts[a] - rowCounts[b]).slice(0, count);
+        rows.sort((a, b) => a - b);
+
+        const min = col === 0 ? 1 : col * 10;
+        const max = col === 8 ? 90 : col * 10 + 9;
+        const pool = [];
+        for (let n = min; n <= max; n++) pool.push(n);
+        const picked = shuffle(pool).slice(0, count).sort((a, b) => a - b);
+
+        rows.forEach((r, idx) => {
+          grid[r][col] = picked[idx];
+          rowCounts[r]++;
+        });
+      }
+
+      return { mode: 90, grid };
+    }
+
+    function generateBingo75Card() {
+      const grid = Array.from({ length: 5 }, () => Array(5).fill(null));
+      for (let col = 0; col < 5; col++) {
+        const min = col * 15 + 1;
+        const pool = [];
+        for (let n = min; n < min + 15; n++) pool.push(n);
+        const picked = shuffle(pool).slice(0, 5);
+        for (let row = 0; row < 5; row++) {
+          if (col === 2 && row === 2) {
+            grid[row][col] = "FREE";
+          } else {
+            grid[row][col] = picked[row];
+          }
+        }
+      }
+      return { mode: 75, grid };
+    }
+
+    function generateCards(mode, count) {
+      const cards = [];
+      for (let i = 0; i < count; i++) {
+        cards.push(mode === 75 ? generateBingo75Card() : generateBanko90Card());
+      }
+      return cards;
+    }
+
+    function evaluateCardWin(card, drawnSet, stageKey) {
+      if (!card || !Array.isArray(card.grid)) return { valid: false, detail: "Ugyldig plade." };
+
+      if (card.mode === 90) {
+        let completedRows = 0;
+        const completedRowIndices = [];
+        for (let r = 0; r < 3; r++) {
+          const nums = card.grid[r].filter((n) => n !== null);
+          if (nums.length > 0 && nums.every((n) => drawnSet.has(n))) {
+            completedRows++;
+            completedRowIndices.push(r);
+          }
+        }
+        const needed = stageKey === "row1" ? 1 : stageKey === "row2" ? 2 : 3;
+        return {
+          valid: completedRows >= needed,
+          completedRows,
+          completedRowIndices,
+          detail: completedRows >= needed
+            ? `Gyldig banko bekræftet (${completedRows} fulde ${completedRows === 1 ? "række" : "rækker"} med trukne tal).`
+            : `Ikke gyldig endnu: kun ${completedRows} ud af ${needed} påkrævede ${needed === 1 ? "række" : "rækker"} er fulde.`
+        };
+      } else {
+        // 75-ball Bingo
+        const isHit = (val) => val === "FREE" || drawnSet.has(val);
+        if (stageKey === "full") {
+          let missing = 0;
+          for (let r = 0; r < 5; r++) {
+            for (let c = 0; c < 5; c++) {
+              if (!isHit(card.grid[r][c])) missing++;
+            }
+          }
+          return {
+            valid: missing === 0,
+            detail: missing === 0
+              ? "Gyldig fuld plade bekræftet!"
+              : `Ikke gyldig endnu: mangler ${missing} tal for fuld plade.`
+          };
+        } else {
+          let lines = 0;
+          for (let r = 0; r < 5; r++) {
+            if (card.grid[r].every(isHit)) lines++;
+          }
+          for (let c = 0; c < 5; c++) {
+            if ([0, 1, 2, 3, 4].every((r) => isHit(card.grid[r][c]))) lines++;
+          }
+          if ([0, 1, 2, 3, 4].every((i) => isHit(card.grid[i][i]))) lines++;
+          if ([0, 1, 2, 3, 4].every((i) => isHit(card.grid[i][4 - i]))) lines++;
+
+          return {
+            valid: lines >= 1,
+            detail: lines >= 1
+              ? `Gyldig bingo bekræftet (${lines} fuld${lines === 1 ? "" : "e"} række${lines === 1 ? "" : "r"}).`
+              : "Ikke gyldig endnu: ingen hel række (vandret, lodret eller diagonal) er fuld."
+          };
+        }
+      }
+    }
+
+    function evaluatePlayerCards(cards, drawnSet, stageKey) {
+      let best = { valid: false, cardIndex: 0, detail: "Ingen gyldig plade fundet." };
+      for (let i = 0; i < cards.length; i++) {
+        const res = evaluateCardWin(cards[i], drawnSet, stageKey);
+        if (res.valid) {
+          return { ...res, cardIndex: i };
+        }
+        if (i === 0) best = { ...res, cardIndex: 0 };
+      }
+      return best;
+    }
+
+    // ==================== CARD RENDERING ====================
+    function renderCardsInto(containerEl, cards, markedSet, opts = {}) {
+      const { interactive = true, drawnSet = null, onToggle = null, verifiedMode = false } = opts;
+
+      containerEl.innerHTML = cards.map((card, cardIdx) => {
+        const title = cards.length > 1 ? `Plade ${cardIdx + 1}` : (card.mode === 90 ? "Bankoplade" : "Bingoplade");
+
+        if (card.mode === 90) {
+          const cellsHtml = card.grid.map((row, rIdx) => {
+            const rowNums = row.filter((n) => n !== null);
+            const rowMarkedComplete = !verifiedMode && rowNums.every((n) => markedSet.has(n));
+            return row.map((val) => {
+              if (val === null) {
+                return `<div class="banko-cell empty" aria-hidden="true"></div>`;
+              }
+              const isMarked = markedSet.has(val);
+              const isDrawn = drawnSet ? drawnSet.has(val) : false;
+              let cls = "banko-cell num";
+              if (verifiedMode) {
+                if (isDrawn) cls += " verified-hit";
+                else if (isMarked) cls += " verified-miss";
+              } else {
+                if (isMarked) cls += " marked";
+                if (rowMarkedComplete) cls += " row-complete";
+              }
+              if (interactive) {
+                return `<button type="button" class="${cls}" data-num="${val}" aria-pressed="${isMarked}">${val}</button>`;
+              }
+              return `<div class="${cls}">${val}</div>`;
+            }).join("");
+          }).join("");
+
+          return `
+            <div class="bingo-plate">
+              <div class="plate-header">
+                <strong>${title}</strong>
+                <span>15 tal · 3 rækker</span>
+              </div>
+              <div class="banko-grid">${cellsHtml}</div>
+            </div>
+          `;
+        } else {
+          const headHtml = BINGO75_LETTERS.map((l) => `<div class="bingo75-head">${l}</div>`).join("");
+          const cellsHtml = card.grid.map((row) =>
+            row.map((val) => {
+              if (val === "FREE") {
+                return `<div class="bingo75-cell free">FRI</div>`;
+              }
+              const isMarked = markedSet.has(val);
+              const isDrawn = drawnSet ? drawnSet.has(val) : false;
+              let cls = "bingo75-cell";
+              if (verifiedMode) {
+                if (isDrawn) cls += " verified-hit";
+              } else if (isMarked) {
+                cls += " marked";
+              }
+              if (interactive) {
+                return `<button type="button" class="${cls}" data-num="${val}" aria-pressed="${isMarked}">${val}</button>`;
+              }
+              return `<div class="${cls}">${val}</div>`;
+            }).join("")
+          ).join("");
+
+          return `
+            <div class="bingo-plate">
+              <div class="plate-header">
+                <strong>${title}</strong>
+                <span>5×5 Bingo</span>
+              </div>
+              <div class="bingo75-grid">${headHtml}${cellsHtml}</div>
+            </div>
+          `;
+        }
+      }).join("");
+
+      if (interactive && onToggle) {
+        containerEl.querySelectorAll("button[data-num]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            onToggle(Number(btn.dataset.num));
+          });
+        });
+      }
+    }
+
+    // ==================== NAVIGATION ====================
+    $("btn-go-join").addEventListener("click", () => {
+      showSection("view-join");
+      $("input-pin").focus();
+    });
+
+    $("btn-go-host").addEventListener("click", () => {
+      startHost();
+    });
+
+    $("btn-join-back").addEventListener("click", () => {
+      showSection("view-landing");
+      $("join-status").textContent = "";
+      $("join-status").className = "status-msg";
+    });
+
+    $("btn-sound-toggle").addEventListener("click", () => {
+      soundEnabled = !soundEnabled;
+      $("btn-sound-toggle").textContent = soundEnabled ? "Lyd: Til" : "Lyd: Fra";
+    });
+
+    $("btn-voice-toggle").addEventListener("click", () => {
+      voiceEnabled = !voiceEnabled;
+      $("btn-voice-toggle").textContent = voiceEnabled ? "Oplæsning: Til" : "Oplæsning: Fra";
+      if (!voiceEnabled && "speechSynthesis" in window) {
+        try { window.speechSynthesis.cancel(); } catch (_) {}
+      }
+    });
+
+    // Auto-open join screen if ?pin=XXXX is in URL
+    const urlParams = new URLSearchParams(window.location.search);
+    const prefillPin = urlParams.get("pin");
+    if (prefillPin && /^\d{4}$/.test(prefillPin)) {
+      $("input-pin").value = prefillPin;
+      showSection("view-join");
+      $("input-name").focus();
+    }
+
+    // ==================== HOST LOGIC ====================
+    let hostClient = null;
+    let hostPin = "";
+    let hostState = "lobby"; // lobby | playing | finished
+    let gameMode = 90;
+    let platesPerPlayer = 1;
+    let autoDrawSec = 0;
+    let autoDrawTimer = null;
+
+    let drawPool = [];
+    let drawnNumbers = [];
+    let stages = getStagesForMode(90);
+    let currentStageIdx = 0;
+    let winners = []; // [{ stageKey, stageLabel, playerId, playerName }]
+    let pendingClaim = null; // { playerId, playerName, stageKey, stageLabel, cards, marked, evaluation }
+
+    const HOST_PLAYER_ID = "__host__";
+    const players = new Map(); // id -> { id, name, isHost, cards }
+    const hostMarked = new Set();
+
+    function showHostSub(id) {
+      ["host-lobby", "host-game", "host-finished"].forEach((v) => {
+        $(v).classList.toggle("hidden", v !== id);
+      });
+    }
+
+    function generatePin() {
+      return String(Math.floor(1000 + Math.random() * 9000));
+    }
+
+    function syncHostPlayer() {
+      const plays = $("chk-host-plays").checked;
+      const nameInput = $("input-host-name");
+      nameInput.disabled = !plays;
+      if (plays) {
+        const cleanName = (nameInput.value || "Vært").trim().slice(0, 20) || "Vært";
+        const existing = players.get(HOST_PLAYER_ID);
+        if (existing) {
+          existing.name = cleanName;
+        } else {
+          players.set(HOST_PLAYER_ID, {
+            id: HOST_PLAYER_ID,
+            name: cleanName,
+            isHost: true,
+            cards: []
+          });
+        }
+      } else {
+        players.delete(HOST_PLAYER_ID);
+      }
+      renderHostPlayers();
+    }
+
+    $("chk-host-plays").addEventListener("change", syncHostPlayer);
+    $("input-host-name").addEventListener("input", syncHostPlayer);
+
+    function startHost() {
+      stopAutoDraw();
+      if (hostClient) {
+        try { hostClient.end(true); } catch (_) {}
+        hostClient = null;
+      }
+      players.clear();
+      hostMarked.clear();
+      hostState = "lobby";
+      pendingClaim = null;
+      showSection("view-host");
+      showHostSub("host-lobby");
+      $("host-pin-display").textContent = "....";
+      $("host-top-pin").textContent = "....";
+      $("host-join-url").textContent = "Opretter rum...";
+      $("btn-host-start").disabled = true;
+      syncHostPlayer();
+
+      connectHostBroker();
+    }
+
+    function connectHostBroker() {
+      hostPin = generatePin();
+      const clientId = "bingo_host_" + hostPin + "_" + Math.random().toString(16).slice(2, 8);
+      hostClient = mqtt.connect(BROKER_URL, {
+        clientId,
+        clean: true,
+        connectTimeout: 8000,
+        reconnectPeriod: 2000
+      });
+
+      hostClient.on("connect", () => {
+        hostClient.subscribe(`${TOPIC_PREFIX}${hostPin}/to-host`, { qos: 0 }, (err) => {
+          if (err) {
+            $("host-join-url").textContent = "Kunne ikke oprette rum. Prøv igen.";
+            return;
+          }
+          $("host-pin-display").textContent = hostPin;
+          $("host-top-pin").textContent = hostPin;
+          const baseUrl = window.location.origin + window.location.pathname;
+          const joinLink = `${baseUrl}?pin=${hostPin}`;
+          $("host-join-url").textContent = joinLink;
+          $("host-qr-img").src = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(joinLink)}`;
+          $("btn-host-start").disabled = false;
+        });
+      });
+
+      hostClient.on("message", (_topic, payload) => {
+        try {
+          const msg = JSON.parse(payload.toString());
+          handleHostMessage(msg);
+        } catch (_) {}
+      });
+
+      hostClient.on("error", () => {
+        $("host-join-url").textContent = "Forbindelsesfejl til server. Genopretter...";
+      });
+    }
+
+    $("btn-copy-link").addEventListener("click", () => {
+      const link = $("host-join-url").textContent;
+      if (navigator.clipboard && link.startsWith("http")) {
+        navigator.clipboard.writeText(link).then(() => {
+          const btn = $("btn-copy-link");
+          btn.textContent = "Link kopieret";
+          setTimeout(() => { btn.textContent = "Kopiér deltagerlink"; }, 1800);
+        });
+      }
+    });
+
+    $("btn-host-leave").addEventListener("click", () => {
+      stopAutoDraw();
+      if (hostClient) {
+        broadcast({ type: "host_closed" });
+        try { hostClient.end(); } catch (_) {}
+        hostClient = null;
+      }
+      players.clear();
+      showSection("view-landing");
+    });
+
+    window.addEventListener("beforeunload", () => {
+      if (hostClient && hostClient.connected) {
+        broadcast({ type: "host_closed" });
+      }
+      if (playerClient && playerClient.connected && playerPin && playerId) {
+        publishPlayer({ type: "leave", playerId });
+      }
+    });
+
+    function broadcast(payload) {
+      if (hostClient && hostClient.connected && hostPin) {
+        hostClient.publish(`${TOPIC_PREFIX}${hostPin}/from-host`, JSON.stringify(payload));
+      }
+    }
+
+    function sendToPlayer(targetPlayerId, payload) {
+      if (hostClient && hostClient.connected && hostPin && targetPlayerId && targetPlayerId !== HOST_PLAYER_ID) {
+        hostClient.publish(`${TOPIC_PREFIX}${hostPin}/to-player/${targetPlayerId}`, JSON.stringify(payload));
+      }
+    }
+
+    function renderHostPlayers() {
+      $("host-player-count").textContent = players.size;
+      const container = $("host-player-chips");
+      if (players.size === 0) {
+        container.innerHTML = '<span style="color: var(--muted); font-size: 13.5px; font-style: italic;">Venter på spillere... (du kan også starte alene for at teste)</span>';
+        return;
+      }
+      container.innerHTML = Array.from(players.values())
+        .map((p) => `<span class="player-chip">${escapeHtml(p.name)}</span>`)
+        .join("");
+    }
+
+    function handleHostMessage(msg) {
+      if (!msg || typeof msg !== "object" || !msg.playerId) return;
+      const pid = String(msg.playerId);
+
+      if (msg.type === "join") {
+        const cleanName = (msg.name || "Spiller").trim().slice(0, 20) || "Spiller";
+        let player = players.get(pid);
+        if (player) {
+          player.name = cleanName;
+        } else {
+          player = {
+            id: pid,
+            name: cleanName,
+            isHost: false,
+            cards: hostState === "playing" ? generateCards(gameMode, platesPerPlayer) : []
+          };
+          players.set(pid, player);
+        }
+        renderHostPlayers();
+        playTone(660, 0.1, "sine", 0.08);
+
+        sendToPlayer(pid, {
+          type: "joined",
+          name: cleanName,
+          state: hostState
+        });
+
+        if (hostState === "playing") {
+          sendToPlayer(pid, {
+            type: "game_start",
+            mode: gameMode,
+            cards: player.cards,
+            stages,
+            currentStageIdx,
+            drawnNumbers,
+            winners
+          });
+        } else if (hostState === "finished") {
+          sendToPlayer(pid, {
+            type: "game_finished",
+            winners
+          });
+        }
+      } else if (msg.type === "leave") {
+        if (players.has(pid) && pid !== HOST_PLAYER_ID) {
+          players.delete(pid);
+          renderHostPlayers();
+        }
+      } else if (msg.type === "claim" && hostState === "playing") {
+        const p = players.get(pid);
+        if (!p) return;
+        receiveClaim(p, Array.isArray(msg.marked) ? msg.marked : []);
+      }
+    }
+
+    // ==================== HOST GAMEPLAY ====================
+    $("btn-host-start").addEventListener("click", () => {
+      startHostGame();
+    });
+
+    function startHostGame() {
+      stopAutoDraw();
+      gameMode = Number($("select-mode").value) === 75 ? 75 : 90;
+      platesPerPlayer = Number($("select-plates").value) === 2 ? 2 : 1;
+      autoDrawSec = Number($("select-autodraw").value) || 0;
+
+      stages = getStagesForMode(gameMode);
+      currentStageIdx = 0;
+      winners = [];
+      pendingClaim = null;
+      drawnNumbers = [];
+      hostMarked.clear();
+
+      const pool = [];
+      for (let n = 1; n <= gameMode; n++) pool.push(n);
+      drawPool = shuffle(pool);
+
+      players.forEach((p) => {
+        p.cards = generateCards(gameMode, platesPerPlayer);
+      });
+
+      hostState = "playing";
+      showHostSub("host-game");
+      $("host-claim-banner").classList.add("hidden");
+      $("host-drawn-total").textContent = gameMode;
+      $("host-mode-label").textContent = gameMode === 75 ? "Klassisk Bingo 1–75" : "Dansk Banko 1–90";
+      $("btn-host-claim").textContent = gameMode === 75 ? "Råb BINGO!" : "Råb BANKO!";
+      $("btn-host-draw").disabled = false;
+
+      renderHostStageBar();
+      renderHostCallerPanel();
+      renderHostMasterBoard();
+      renderHostWinners();
+      renderHostOwnCards();
+
+      players.forEach((p) => {
+        if (!p.isHost) {
+          sendToPlayer(p.id, {
+            type: "game_start",
+            mode: gameMode,
+            cards: p.cards,
+            stages,
+            currentStageIdx,
+            drawnNumbers,
+            winners
+          });
+        }
+      });
+
+      if (autoDrawSec > 0) {
+        startAutoDraw();
+      } else {
+        updateAutoDrawButton();
+      }
+    }
+
+    function renderHostStageBar() {
+      const current = stages[currentStageIdx] || stages[stages.length - 1];
+      $("host-current-stage-label").textContent = current.label;
+      $("host-stage-steps").innerHTML = stages.map((st, idx) => {
+        const w = winners.find((x) => x.stageKey === st.key);
+        let cls = "stage-badge";
+        let txt = st.label;
+        if (w) {
+          cls += " won";
+          txt = `${st.label}: ${escapeHtml(w.playerName)}`;
+        } else if (idx === currentStageIdx) {
+          cls += " active";
+        }
+        return `<span class="${cls}">${txt}</span>`;
+      }).join("");
+    }
+
+    function renderHostCallerPanel() {
+      const latest = drawnNumbers.length > 0 ? drawnNumbers[drawnNumbers.length - 1] : null;
+      const letterEl = $("host-ball-letter");
+      const numEl = $("host-ball-num");
+      const nickEl = $("host-drawn-nickname");
+
+      if (latest === null) {
+        letterEl.classList.add("hidden");
+        numEl.textContent = "--";
+        nickEl.textContent = "Klar til første trækning";
+      } else {
+        if (gameMode === 75) {
+          letterEl.textContent = BINGO75_LETTERS[Math.min(4, Math.floor((latest - 1) / 15))];
+          letterEl.classList.remove("hidden");
+        } else {
+          letterEl.classList.add("hidden");
+        }
+        numEl.textContent = latest;
+        nickEl.textContent = getNickname(latest, gameMode);
+      }
+
+      $("host-drawn-count").textContent = drawnNumbers.length;
+
+      const recentEl = $("host-recent-nums");
+      if (drawnNumbers.length === 0) {
+        recentEl.innerHTML = '<span style="font-size: 12px; color: var(--muted); font-style: italic;">Ingen endnu</span>';
+      } else {
+        const recent = drawnNumbers.slice(-5).reverse();
+        recentEl.innerHTML = recent.map((n, i) =>
+          `<span class="recent-num ${i === 0 ? "latest" : ""}">${formatNumberLabel(n, gameMode)}</span>`
+        ).join("");
+      }
+
+      $("btn-host-draw").disabled = drawPool.length === 0 || pendingClaim !== null;
+    }
+
+    function renderHostMasterBoard() {
+      const board = $("host-master-board");
+      const drawnSet = new Set(drawnNumbers);
+      const latest = drawnNumbers.length > 0 ? drawnNumbers[drawnNumbers.length - 1] : null;
+
+      if (gameMode === 90) {
+        let html = '<div class="master-grid-90">';
+        for (let n = 1; n <= 90; n++) {
+          const cls = n === latest ? "master-cell latest" : (drawnSet.has(n) ? "master-cell drawn" : "master-cell");
+          html += `<div class="${cls}">${n}</div>`;
+        }
+        html += "</div>";
+        board.innerHTML = html;
+      } else {
+        let html = '<div class="master-grid-75">';
+        for (let r = 0; r < 5; r++) {
+          html += `<div class="master-row-letter">${BINGO75_LETTERS[r]}</div>`;
+          for (let c = 1; c <= 15; c++) {
+            const n = r * 15 + c;
+            const cls = n === latest ? "master-cell latest" : (drawnSet.has(n) ? "master-cell drawn" : "master-cell");
+            html += `<div class="${cls}">${n}</div>`;
+          }
+        }
+        html += "</div>";
+        board.innerHTML = html;
+      }
+    }
+
+    function renderHostWinners() {
+      const wrap = $("host-winners-wrap");
+      const list = $("host-winners-list");
+      if (winners.length === 0) {
+        wrap.classList.add("hidden");
+        return;
+      }
+      wrap.classList.remove("hidden");
+      list.innerHTML = winners.map((w) => `
+        <li class="winner-row ${w.stageKey === "full" ? "grand" : ""}">
+          <span class="winner-stage">${escapeHtml(w.stageLabel)}</span>
+          <span class="winner-name">${escapeHtml(w.playerName)}</span>
+        </li>
+      `).join("");
+    }
+
+    function renderHostOwnCards() {
+      const hostPlayer = players.get(HOST_PLAYER_ID);
+      const section = $("host-own-section");
+      if (!hostPlayer || !hostPlayer.cards.length) {
+        section.classList.add("hidden");
+        return;
+      }
+      section.classList.remove("hidden");
+      $("host-own-name").textContent = hostPlayer.name;
+      renderCardsInto($("host-own-cards"), hostPlayer.cards, hostMarked, {
+        interactive: true,
+        onToggle: (num) => {
+          if (hostMarked.has(num)) hostMarked.delete(num);
+          else hostMarked.add(num);
+          playTone(520, 0.05, "sine", 0.05);
+          renderHostOwnCards();
+        }
+      });
+    }
+
+    $("chk-host-automark").addEventListener("change", () => {
+      if ($("chk-host-automark").checked) {
+        autoMarkHostCards();
+      }
+    });
+
+    function autoMarkHostCards() {
+      const hostPlayer = players.get(HOST_PLAYER_ID);
+      if (!hostPlayer) return;
+      const drawnSet = new Set(drawnNumbers);
+      hostPlayer.cards.forEach((card) => {
+        card.grid.forEach((row) => {
+          row.forEach((val) => {
+            if (typeof val === "number" && drawnSet.has(val)) {
+              hostMarked.add(val);
+            }
+          });
+        });
+      });
+      renderHostOwnCards();
+    }
+
+    function drawNextNumber() {
+      if (hostState !== "playing" || drawPool.length === 0 || pendingClaim !== null) return;
+      const num = drawPool.pop();
+      drawnNumbers.push(num);
+
+      const ball = $("host-drawn-ball");
+      ball.classList.add("pop");
+      setTimeout(() => ball.classList.remove("pop"), 170);
+
+      playTone(620, 0.1, "triangle", 0.1);
+      speakNumber(num, gameMode);
+
+      if ($("chk-host-automark").checked) {
+        autoMarkHostCards();
+      }
+
+      renderHostCallerPanel();
+      renderHostMasterBoard();
+
+      broadcast({
+        type: "draw",
+        num,
+        drawnCount: drawnNumbers.length,
+        drawnNumbers
+      });
+
+      if (drawPool.length === 0) {
+        stopAutoDraw();
+      }
+    }
+
+    $("btn-host-draw").addEventListener("click", drawNextNumber);
+
+    document.addEventListener("keydown", (e) => {
+      if (e.code === "Space" && hostState === "playing" && !$("view-host").classList.contains("hidden")) {
+        const tag = (e.target && e.target.tagName) || "";
+        if (tag !== "INPUT" && tag !== "SELECT" && tag !== "TEXTAREA" && tag !== "BUTTON") {
+          e.preventDefault();
+          drawNextNumber();
+        }
+      }
+    });
+
+    function updateAutoDrawButton() {
+      const btn = $("btn-host-auto-toggle");
+      if (autoDrawTimer) {
+        btn.textContent = `Pause auto-træk (${autoDrawSec || 8} sek.)`;
+      } else {
+        btn.textContent = `Start auto-træk (${autoDrawSec || 8} sek.)`;
+      }
+    }
+
+    function startAutoDraw() {
+      stopAutoDraw();
+      const sec = autoDrawSec > 0 ? autoDrawSec : 8;
+      autoDrawSec = sec;
+      autoDrawTimer = setInterval(() => {
+        if (hostState !== "playing" || pendingClaim !== null || drawPool.length === 0) {
+          stopAutoDraw();
+          return;
+        }
+        drawNextNumber();
+      }, sec * 1000);
+      updateAutoDrawButton();
+    }
+
+    function stopAutoDraw() {
+      if (autoDrawTimer) {
+        clearInterval(autoDrawTimer);
+        autoDrawTimer = null;
+      }
+      updateAutoDrawButton();
+    }
+
+    $("btn-host-auto-toggle").addEventListener("click", () => {
+      if (autoDrawTimer) {
+        stopAutoDraw();
+      } else {
+        startAutoDraw();
+      }
+    });
+
+    // ==================== CLAIM VERIFICATION ====================
+    $("btn-host-claim").addEventListener("click", () => {
+      const hostPlayer = players.get(HOST_PLAYER_ID);
+      if (!hostPlayer || hostState !== "playing") return;
+      receiveClaim(hostPlayer, Array.from(hostMarked));
+    });
+
+    function receiveClaim(player, markedArr) {
+      if (pendingClaim !== null) return; // handle one claim at a time
+      stopAutoDraw();
+      playClaimAlert();
+
+      const stage = stages[currentStageIdx];
+      const drawnSet = new Set(drawnNumbers);
+      const evaluation = evaluatePlayerCards(player.cards, drawnSet, stage.key);
+
+      pendingClaim = {
+        playerId: player.id,
+        playerName: player.name,
+        stageKey: stage.key,
+        stageLabel: stage.label,
+        cards: player.cards,
+        marked: new Set(markedArr),
+        evaluation
+      };
+
+      const banner = $("host-claim-banner");
+      banner.classList.remove("hidden", "valid", "invalid");
+      banner.classList.add(evaluation.valid ? "valid" : "invalid");
+
+      const cry = gameMode === 75 ? "BINGO" : "BANKO";
+      $("host-claim-title").textContent = `${cry}! ${player.name} melder ${stage.label}`;
+      $("host-claim-stage-pill").textContent = stage.label;
+      $("host-claim-verdict").textContent = evaluation.detail;
+
+      const cardToPreview = player.cards[evaluation.cardIndex] || player.cards[0];
+      renderCardsInto($("host-claim-preview"), [cardToPreview], pendingClaim.marked, {
+        interactive: false,
+        drawnSet,
+        verifiedMode: true
+      });
+
+      $("btn-host-draw").disabled = true;
+
+      broadcast({
+        type: "claim_pending",
+        playerName: player.name,
+        stageLabel: stage.label
+      });
+    }
+
+    $("btn-claim-approve").addEventListener("click", () => {
+      if (!pendingClaim) return;
+      const claim = pendingClaim;
+      pendingClaim = null;
+      $("host-claim-banner").classList.add("hidden");
+
+      winners.push({
+        stageKey: claim.stageKey,
+        stageLabel: claim.stageLabel,
+        playerId: claim.playerId,
+        playerName: claim.playerName
+      });
+
+      playFanfare();
+
+      const isFinal = currentStageIdx >= stages.length - 1;
+      if (isFinal) {
+        hostState = "finished";
+        showHostSub("host-finished");
+        $("host-final-winners").innerHTML = winners.map((w) => `
+          <li class="winner-row ${w.stageKey === "full" ? "grand" : ""}">
+            <span class="winner-stage">${escapeHtml(w.stageLabel)}</span>
+            <span class="winner-name">${escapeHtml(w.playerName)}</span>
+          </li>
+        `).join("");
+
+        broadcast({
+          type: "game_finished",
+          winners
+        });
+      } else {
+        currentStageIdx++;
+        renderHostStageBar();
+        renderHostWinners();
+        renderHostCallerPanel();
+
+        broadcast({
+          type: "claim_approved",
+          winnerName: claim.playerName,
+          stageLabel: claim.stageLabel,
+          nextStageIdx: currentStageIdx,
+          winners
+        });
+      }
+    });
+
+    $("btn-claim-reject").addEventListener("click", () => {
+      if (!pendingClaim) return;
+      const claim = pendingClaim;
+      pendingClaim = null;
+      $("host-claim-banner").classList.add("hidden");
+      renderHostCallerPanel();
+
+      broadcast({
+        type: "claim_rejected",
+        playerId: claim.playerId,
+        playerName: claim.playerName,
+        stageLabel: claim.stageLabel
+      });
+    });
+
+    $("btn-host-back-lobby").addEventListener("click", () => {
+      stopAutoDraw();
+      hostState = "lobby";
+      pendingClaim = null;
+      showHostSub("host-lobby");
+      renderHostPlayers();
+      broadcast({ type: "lobby_reset" });
+    });
+
+    $("btn-host-replay").addEventListener("click", () => {
+      stopAutoDraw();
+      hostState = "lobby";
+      pendingClaim = null;
+      showHostSub("host-lobby");
+      renderHostPlayers();
+      broadcast({ type: "lobby_reset" });
+    });
+
+    $("btn-host-new-room").addEventListener("click", () => {
+      broadcast({ type: "host_closed" });
+      startHost();
+    });
+
+    // ==================== PLAYER LOGIC ====================
+    let playerClient = null;
+    let playerId = "";
+    let playerPin = "";
+    let playerName = "";
+    let playerJoined = false;
+
+    let playerMode = 90;
+    let playerCards = [];
+    let playerStages = getStagesForMode(90);
+    let playerStageIdx = 0;
+    let playerDrawnNumbers = [];
+    let playerWinners = [];
+    const playerMarked = new Set();
+
+    function showPlayerSub(id) {
+      ["player-lobby", "player-game", "player-finished"].forEach((v) => {
+        $(v).classList.toggle("hidden", v !== id);
+      });
+    }
+
+    function publishPlayer(payload) {
+      if (playerClient && playerClient.connected && playerPin) {
+        playerClient.publish(`${TOPIC_PREFIX}${playerPin}/to-host`, JSON.stringify(payload));
+      }
+    }
+
+    $("join-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const pin = $("input-pin").value.trim();
+      const name = $("input-name").value.trim();
+      const status = $("join-status");
+
+      if (!/^\d{4}$/.test(pin)) {
+        status.textContent = "Indtast en 4-cifret rumkode.";
+        status.className = "status-msg error";
+        return;
+      }
+      if (!name) {
+        status.textContent = "Indtast dit navn.";
+        status.className = "status-msg error";
+        return;
+      }
+
+      playerPin = pin;
+      playerName = name;
+      playerId = "p_" + Math.random().toString(36).slice(2, 10);
+      playerJoined = false;
+      status.textContent = "Forbinder til rum " + pin + "...";
+      status.className = "status-msg";
+      $("btn-join-submit").disabled = true;
+
+      if (playerClient) {
+        try { playerClient.end(true); } catch (_) {}
+        playerClient = null;
+      }
+
+      playerClient = mqtt.connect(BROKER_URL, {
+        clientId: "bingo_" + playerId,
+        clean: true,
+        connectTimeout: 8000,
+        reconnectPeriod: 2000
+      });
+
+      let retryTimer = null;
+      const connectTimeout = setTimeout(() => {
+        if (!playerJoined) {
+          clearTimeout(retryTimer);
+          try { playerClient.end(true); } catch (_) {}
+          status.textContent = "Kunne ikke finde rum " + pin + ". Tjek koden og prøv igen.";
+          status.className = "status-msg error";
+          $("btn-join-submit").disabled = false;
+        }
+      }, 7500);
+
+      playerClient.on("connect", () => {
+        const topics = [
+          `${TOPIC_PREFIX}${pin}/from-host`,
+          `${TOPIC_PREFIX}${pin}/to-player/${playerId}`
+        ];
+        playerClient.subscribe(topics, { qos: 0 }, (err) => {
+          if (err) {
+            clearTimeout(connectTimeout);
+            status.textContent = "Kunne ikke forbinde til rummet. Prøv igen.";
+            status.className = "status-msg error";
+            $("btn-join-submit").disabled = false;
+            return;
+          }
+          publishPlayer({ type: "join", playerId, name: playerName });
+          retryTimer = setTimeout(() => {
+            if (!playerJoined) {
+              publishPlayer({ type: "join", playerId, name: playerName });
+            }
+          }, 2500);
+        });
+      });
+
+      playerClient.on("message", (_topic, payload) => {
+        try {
+          const msg = JSON.parse(payload.toString());
+          if (msg.type === "joined") {
+            playerJoined = true;
+            clearTimeout(connectTimeout);
+            clearTimeout(retryTimer);
+          }
+          handlePlayerMessage(msg);
+        } catch (_) {}
+      });
+
+      playerClient.on("error", () => {
+        if (!playerJoined) {
+          clearTimeout(connectTimeout);
+          clearTimeout(retryTimer);
+          status.textContent = "Forbindelsesfejl. Tjek netværk og prøv igen.";
+          status.className = "status-msg error";
+          $("btn-join-submit").disabled = false;
+        }
+      });
+    });
+
+    function showPlayerNotice(type, title, sub) {
+      const box = $("player-notice");
+      box.className = `feedback-box ${type}`;
+      $("player-notice-title").textContent = title;
+      $("player-notice-sub").textContent = sub;
+      box.classList.remove("hidden");
+    }
+
+    function hidePlayerNotice() {
+      $("player-notice").classList.add("hidden");
+    }
+
+    function renderPlayerGameUI() {
+      const stage = playerStages[playerStageIdx] || playerStages[playerStages.length - 1];
+      $("player-stage-pill").textContent = `Spiller om: ${stage.label}`;
+      $("player-drawn-total").textContent = playerMode;
+      $("player-drawn-count").textContent = playerDrawnNumbers.length;
+      $("btn-player-claim").textContent = playerMode === 75 ? "Råb BINGO!" : "Råb BANKO!";
+
+      const latest = playerDrawnNumbers.length > 0 ? playerDrawnNumbers[playerDrawnNumbers.length - 1] : null;
+      if (latest === null) {
+        $("player-latest-num").textContent = "--";
+        $("player-latest-nick").textContent = "Venter på første tal...";
+        $("player-recent-inline").textContent = "";
+      } else {
+        $("player-latest-num").textContent = formatNumberLabel(latest, playerMode);
+        $("player-latest-nick").textContent = getNickname(latest, playerMode);
+        const prev = playerDrawnNumbers.slice(-6, -1).reverse().map((n) => formatNumberLabel(n, playerMode));
+        $("player-recent-inline").textContent = prev.length ? `Tidligere: ${prev.join(" · ")}` : "";
+      }
+
+      renderCardsInto($("player-cards"), playerCards, playerMarked, {
+        interactive: true,
+        onToggle: (num) => {
+          if (playerMarked.has(num)) playerMarked.delete(num);
+          else playerMarked.add(num);
+          playTone(540, 0.05, "sine", 0.06);
+          renderPlayerGameUI();
+        }
+      });
+
+      const listEl = $("player-drawn-list");
+      listEl.innerHTML = playerDrawnNumbers.slice().sort((a, b) => a - b).map((n) =>
+        `<span class="recent-num ${n === latest ? "latest" : ""}">${formatNumberLabel(n, playerMode)}</span>`
+      ).join("");
+
+      const wWrap = $("player-winners-wrap");
+      if (playerWinners.length === 0) {
+        wWrap.classList.add("hidden");
+      } else {
+        wWrap.classList.remove("hidden");
+        $("player-winners-list").innerHTML = playerWinners.map((w) => `
+          <li class="winner-row ${w.stageKey === "full" ? "grand" : ""}">
+            <span class="winner-stage">${escapeHtml(w.stageLabel)}</span>
+            <span class="winner-name">${escapeHtml(w.playerName)}</span>
+          </li>
+        `).join("");
+      }
+    }
+
+    function autoMarkPlayerCards() {
+      const drawnSet = new Set(playerDrawnNumbers);
+      playerCards.forEach((card) => {
+        card.grid.forEach((row) => {
+          row.forEach((val) => {
+            if (typeof val === "number" && drawnSet.has(val)) {
+              playerMarked.add(val);
+            }
+          });
+        });
+      });
+    }
+
+    $("chk-player-automark").addEventListener("change", () => {
+      if ($("chk-player-automark").checked) {
+        autoMarkPlayerCards();
+        renderPlayerGameUI();
+      }
+    });
+
+    $("btn-player-toggle-drawn").addEventListener("click", () => {
+      const drawer = $("player-drawn-drawer");
+      const nowHidden = drawer.classList.toggle("hidden");
+      $("btn-player-toggle-drawn").textContent = nowHidden ? "Vis trukne tal" : "Skjul trukne tal";
+    });
+
+    $("btn-player-claim").addEventListener("click", () => {
+      $("btn-player-claim").disabled = true;
+      showPlayerNotice("waiting", "Afventer kontrol", "Værten tjekker din plade...");
+      publishPlayer({
+        type: "claim",
+        playerId,
+        marked: Array.from(playerMarked)
+      });
+    });
+
+    function handlePlayerMessage(msg) {
+      if (!msg || typeof msg !== "object") return;
+
+      if (msg.type === "joined") {
+        $("btn-join-submit").disabled = false;
+        $("player-name-pill").textContent = msg.name;
+        $("player-stage-pill").textContent = "Venter";
+        showSection("view-player");
+        showPlayerSub("player-lobby");
+      } else if (msg.type === "lobby_reset") {
+        playerMarked.clear();
+        playerDrawnNumbers = [];
+        playerWinners = [];
+        hidePlayerNotice();
+        $("btn-player-claim").disabled = false;
+        $("player-stage-pill").textContent = "Venter";
+        showPlayerSub("player-lobby");
+      } else if (msg.type === "host_closed") {
+        if (playerClient) {
+          try { playerClient.end(true); } catch (_) {}
+          playerClient = null;
+        }
+        playerJoined = false;
+        showSection("view-join");
+        $("btn-join-submit").disabled = false;
+        $("join-status").textContent = "Værten lukkede rummet.";
+        $("join-status").className = "status-msg";
+      } else if (msg.type === "game_start") {
+        playerMode = msg.mode === 75 ? 75 : 90;
+        playerCards = Array.isArray(msg.cards) ? msg.cards : [];
+        playerStages = Array.isArray(msg.stages) ? msg.stages : getStagesForMode(playerMode);
+        playerStageIdx = typeof msg.currentStageIdx === "number" ? msg.currentStageIdx : 0;
+        playerDrawnNumbers = Array.isArray(msg.drawnNumbers) ? msg.drawnNumbers : [];
+        playerWinners = Array.isArray(msg.winners) ? msg.winners : [];
+        playerMarked.clear();
+        hidePlayerNotice();
+        $("btn-player-claim").disabled = false;
+        if ($("chk-player-automark").checked) {
+          autoMarkPlayerCards();
+        }
+        showPlayerSub("player-game");
+        renderPlayerGameUI();
+      } else if (msg.type === "draw") {
+        if (Array.isArray(msg.drawnNumbers)) {
+          playerDrawnNumbers = msg.drawnNumbers;
+        } else if (typeof msg.num === "number") {
+          playerDrawnNumbers.push(msg.num);
+        }
+        hidePlayerNotice();
+        $("btn-player-claim").disabled = false;
+        if ($("chk-player-automark").checked) {
+          autoMarkPlayerCards();
+        }
+        renderPlayerGameUI();
+      } else if (msg.type === "claim_pending") {
+        showPlayerNotice("waiting", `${msg.playerName} råber ${playerMode === 75 ? "BINGO" : "BANKO"}!`, `Værten kontrollerer ${msg.stageLabel}...`);
+      } else if (msg.type === "claim_approved") {
+        playerStageIdx = typeof msg.nextStageIdx === "number" ? msg.nextStageIdx : playerStageIdx + 1;
+        playerWinners = Array.isArray(msg.winners) ? msg.winners : playerWinners;
+        $("btn-player-claim").disabled = false;
+        const nextStage = playerStages[playerStageIdx];
+        showPlayerNotice(
+          "correct",
+          `${msg.winnerName} vandt ${msg.stageLabel}!`,
+          nextStage ? `Spillet fortsætter nu om: ${nextStage.label}.` : ""
+        );
+        playFanfare();
+        renderPlayerGameUI();
+      } else if (msg.type === "claim_rejected") {
+        $("btn-player-claim").disabled = false;
+        if (msg.playerId === playerId) {
+          showPlayerNotice("wrong", "Ikke godkendt", `Din plade manglede desværre tal til ${msg.stageLabel}. Spillet fortsætter.`);
+        } else {
+          showPlayerNotice("waiting", "Falsk alarm", `${msg.playerName} havde ikke ${msg.stageLabel} endnu. Spillet fortsætter.`);
+        }
+      } else if (msg.type === "game_finished") {
+        playerWinners = Array.isArray(msg.winners) ? msg.winners : playerWinners;
+        $("player-stage-pill").textContent = "Afsluttet";
+        showPlayerSub("player-finished");
+        playFanfare();
+        $("player-final-winners").innerHTML = playerWinners.map((w) => `
+          <li class="winner-row ${w.stageKey === "full" ? "grand" : ""}">
+            <span class="winner-stage">${escapeHtml(w.stageLabel)}</span>
+            <span class="winner-name">${escapeHtml(w.playerName)}</span>
+          </li>
+        `).join("");
+      }
+    }
+  </script>
+</body>
+</html>
